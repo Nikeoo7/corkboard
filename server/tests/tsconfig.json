@@ -1,0 +1,13 @@
+{
+  // Type-checks the tests together with the source. Vitest and Vite use "bundler" style
+  // module resolution, so the tests are checked the same way (the app itself still builds as CommonJS).
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "rootDir": "..",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["../src", "./**/*.ts"]
+}
