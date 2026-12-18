@@ -1,7 +1,7 @@
 'use client';
 
 import { NOTE_COLORS, NOTE_HEIGHT, NOTE_WIDTH, type Note, type NoteColor } from '@corkboard/shared';
-import { useRef, type PointerEvent } from 'react';
+import { memo, useRef, type PointerEvent } from 'react';
 import type { BoardActions } from '@/lib/board/use-board-doc';
 import { NoteTextarea } from './note-textarea';
 
@@ -31,7 +31,14 @@ const LABEL: Record<NoteColor, string> = {
 
 type DragStart = { pointerX: number; pointerY: number; noteX: number; noteY: number };
 
-export function NoteCard({ note, actions }: { note: Note; actions: BoardActions }) {
+// memo: when only a mouse pointer moves, the notes are not redrawn.
+export const NoteCard = memo(function NoteCard({
+  note,
+  actions,
+}: {
+  note: Note;
+  actions: BoardActions;
+}) {
   const drag = useRef<DragStart | null>(null);
 
   // Dragging works from the top bar only, so clicking in the text never moves the note.
@@ -102,4 +109,4 @@ export function NoteCard({ note, actions }: { note: Note; actions: BoardActions 
       <NoteTextarea value={note.text} onChange={(text) => actions.editText(note.id, text)} />
     </article>
   );
-}
+});

@@ -19,13 +19,17 @@ vi.mock('y-websocket', () => {
   class WebsocketProvider {
     static instances: WebsocketProvider[] = [];
     destroyed = false;
+    /** The "who is here" object the app passed in. Tests use it to play other people. */
+    readonly awareness: unknown;
     private listeners = new Map<string, Set<(arg: unknown) => void>>();
 
     constructor(
       readonly url: string,
       readonly room: string,
       readonly doc: unknown,
+      options?: { awareness?: unknown },
     ) {
+      this.awareness = options?.awareness;
       WebsocketProvider.instances.push(this);
     }
 

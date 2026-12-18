@@ -63,6 +63,6 @@ Be clear about the trust model: the server merges whatever a connected browser s
 
 - refuses connections from other websites (origin check) and bad board ids
 - limits one message to 1 MB and closes connections that send broken messages
-- never trusts what it reads: the web app replaces missing or wrong values with safe ones (`readNotes`)
+- never trusts what it reads: the web app replaces missing or wrong values with safe ones (`readNotes`, and `sanitizePresence` for names, colors and pointers)
 
 What it does not do yet: limit how much a single connection can send over time, or cap the size of a board. Share links and view-only access (Step 6) are where this gets enforced.

@@ -23,7 +23,7 @@ flowchart LR
   S -.-> M[(MongoDB Atlas<br/>saved boards, Step 6)]
 ```
 
-Every browser keeps a full copy of the board as a Yjs CRDT, so edits made at the same time (or offline) merge to the same result for everyone. How it works: [docs/crdt-sync.md](docs/crdt-sync.md).
+Every browser keeps a full copy of the board as a Yjs CRDT, so edits made at the same time (or offline) merge to the same result for everyone. Names, colors and mouse pointers travel the same way but are temporary and never saved ([docs/presence.md](docs/presence.md)). How it works: [docs/crdt-sync.md](docs/crdt-sync.md) (overview) and [docs/how-it-works-end-to-end.md](docs/how-it-works-end-to-end.md) (a code-level walkthrough).
 
 ## Project layout
 
@@ -67,7 +67,7 @@ Real secrets live only in git-ignored `.env` files. The `.env.example` files hol
 - [x] Board UI (create, drag, edit, recolor, delete notes)
 - [x] Real-time sync with plain WebSockets, and [where it breaks](docs/websocket-limits.md)
 - [x] Conflict-free sync with Yjs, with per-person undo ([how](docs/crdt-sync.md))
-- [ ] Presence (live cursors, who's here)
+- [x] Presence: live cursors, names and a "who's here" list ([how](docs/presence.md))
 - [ ] Saving boards in MongoDB, share links, view-only links
 - [ ] Keyboard shortcuts, accessibility, export, dark mode
 - [ ] Convergence tests with simulated users

@@ -1,6 +1,6 @@
 import { addNote, createNote } from '@corkboard/shared';
 import { act, fireEvent, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { lastProvider, providers, resetProviders } from '@/test/fake-provider';
 import { useBoardDoc } from './use-board-doc';
@@ -53,6 +53,17 @@ describe('useBoardDoc: connection', () => {
     unmount();
 
     expect(provider.destroyed).toBe(true);
+  });
+
+  it('gives the connection a "who is here" object, and stops it when the page is left', () => {
+    const { result, unmount, provider } = setup();
+    expect(result.current.awareness).toBe(provider.awareness);
+    const stopped = vi.fn();
+    provider.awareness.on('destroy', stopped);
+
+    unmount();
+
+    expect(stopped).toHaveBeenCalledTimes(1);
   });
 
   it('keeps one board when the page redraws', () => {

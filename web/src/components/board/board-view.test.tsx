@@ -1,19 +1,27 @@
-import { render, screen, within } from '@testing-library/react';
+import { PRESENCE_COLORS } from '@corkboard/shared';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { act } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { lastProvider, resetProviders } from '@/test/fake-provider';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lastProvider, remotePerson, resetProviders } from '@/test/fake-provider';
 import { useBoardDoc } from '@/lib/board/use-board-doc';
+import { usePresence } from '@/lib/board/use-presence';
 import { BoardView } from './board-view';
 
 /** The board with a real Yjs document and a pretend connection, so these tests need no server. */
 function Board() {
-  const board = useBoardDoc('test');
-  return <BoardView {...board} />;
+  const { awareness, ...board } = useBoardDoc('test');
+  const presence = usePresence(awareness);
+  return <BoardView {...board} presence={presence} />;
 }
 
 beforeEach(() => {
   resetProviders();
+  localStorage.clear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const provider = () => lastProvider();
@@ -132,5 +140,105 @@ describe('BoardView', () => {
 
     act(() => provider().emit('status', { status: 'disconnected' }));
     expect(screen.getByRole('status')).toHaveTextContent('Offline');
+  });
+});
+
+describe('BoardView: who is here', () => {
+  const adaState = { name: 'Ada', color: PRESENCE_COLORS[4], cursor: { x: 120, y: 80 } };
+
+  it('shows you with a guest name, which you can change', async () => {
+    const user = userEvent.setup();
+    render(<Board />);
+    expect(screen.getByRole('img', { name: /^Guest \d{4} \(you\)$/ })).toBeInTheDocument();
+
+    const name = screen.getByRole('textbox', { name: 'Your name' });
+    await user.clear(name);
+    await user.type(name, 'Grace');
+    await user.tab(); // leaving the box saves the name
+
+    expect(screen.getByRole('img', { name: 'Grace (you)' })).toBeInTheDocument();
+    expect(provider().awareness.getLocalState()?.name).toBe('Grace');
+  });
+
+  it('keeps your old name if you press Escape', async () => {
+    const user = userEvent.setup();
+    render(<Board />);
+    const name = screen.getByRole('textbox', { name: 'Your name' });
+    const before = (name as HTMLInputElement).value;
+
+    await user.type(name, 'xyz');
+    await user.keyboard('{Escape}');
+    await user.tab();
+
+    expect(name).toHaveValue(before);
+  });
+
+  it('shows other people, and where their mouse pointers are', () => {
+    render(<Board />);
+    const ada = remotePerson(provider().awareness);
+
+    act(() => ada.show(adaState));
+
+    expect(screen.getByRole('img', { name: 'Ada' })).toBeInTheDocument();
+    const pointer = screen.getByTestId('remote-cursor');
+    expect(pointer).toHaveTextContent('Ada');
+    expect(pointer).toHaveStyle({ transform: 'translate(120px, 80px)' });
+  });
+
+  it('shows a person without a pointer when their mouse is off the board', () => {
+    render(<Board />);
+    const ada = remotePerson(provider().awareness);
+
+    act(() => ada.show({ ...adaState, cursor: null }));
+
+    expect(screen.getByRole('img', { name: 'Ada' })).toBeInTheDocument();
+    expect(screen.queryByTestId('remote-cursor')).not.toBeInTheDocument();
+  });
+
+  it('removes a person and their pointer when they leave', () => {
+    render(<Board />);
+    const ada = remotePerson(provider().awareness);
+    act(() => ada.show(adaState));
+
+    act(() => ada.leave());
+
+    expect(screen.queryByRole('img', { name: 'Ada' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('remote-cursor')).not.toBeInTheDocument();
+  });
+
+  it('sums up a crowd instead of filling the toolbar', () => {
+    render(<Board />);
+    act(() => {
+      for (let i = 1; i <= 8; i++)
+        remotePerson(provider().awareness).show({ ...adaState, name: `P${i}` });
+    });
+
+    const list = screen.getByRole('list', { name: 'People on this board' });
+    expect(within(list).getAllByRole('img')).toHaveLength(7); // you and six others
+    expect(within(list).getByLabelText('2 more')).toBeInTheDocument();
+  });
+
+  it('tells the others where your mouse is on the board, and when it leaves', () => {
+    vi.useFakeTimers();
+    render(<Board />);
+    const board = screen.getByTestId('board-surface');
+
+    fireEvent.pointerMove(board, { clientX: 30, clientY: 40 });
+    expect(provider().awareness.getLocalState()?.cursor).toEqual({ x: 30, y: 40 });
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.pointerLeave(board);
+    expect(provider().awareness.getLocalState()?.cursor).toBeNull();
+  });
+
+  it('draws pointers above the notes and lets clicks go through them', () => {
+    render(<Board />);
+    act(() => remotePerson(provider().awareness).show(adaState));
+
+    const layer = screen.getByTestId('remote-cursor').parentElement;
+    expect(layer).toHaveClass('pointer-events-none');
+    expect(layer).toHaveAttribute('aria-hidden', 'true');
   });
 });

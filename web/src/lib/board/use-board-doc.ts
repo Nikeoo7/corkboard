@@ -13,6 +13,7 @@ import {
   type NoteColor,
 } from '@corkboard/shared';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Awareness } from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
 import { SERVER_URL } from '@/lib/config';
@@ -39,6 +40,8 @@ function createSession() {
   const undo = new Y.UndoManager(notesMap(doc));
 
   let notes = readNotes(doc);
+  // "Who is here" (names, colors, mouse positions). It is made with the connection and removed with it.
+  let awareness: Awareness | null = null;
   const listeners = new Set<() => void>();
   notesMap(doc).observeDeep(() => {
     notes = readNotes(doc);
@@ -49,6 +52,11 @@ function createSession() {
     doc,
     undo,
     getNotes: () => notes,
+    getAwareness: () => awareness,
+    setAwareness(next: Awareness | null) {
+      awareness = next;
+      for (const listener of listeners) listener();
+    },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -70,13 +78,24 @@ export function useBoardDoc(boardId: string) {
   const [session] = useState(createSession);
   const notes = useSyncExternalStore(session.subscribe, session.getNotes, session.getNotes);
   const [status, setStatus] = useState<SyncStatus>('connecting');
+  const awareness = useSyncExternalStore(
+    session.subscribe,
+    session.getAwareness,
+    session.getAwareness,
+  );
   const [loaded, setLoaded] = useState(false); // true once the board has been received at least once
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
   // The connection.
   useEffect(() => {
-    const provider = new WebsocketProvider(toWebSocketUrl(SERVER_URL), boardId, session.doc);
+    // The awareness is made here, next to the connection, because it runs a timer that must be
+    // stopped when the connection is closed.
+    const presence = new Awareness(session.doc);
+    const provider = new WebsocketProvider(toWebSocketUrl(SERVER_URL), boardId, session.doc, {
+      awareness: presence,
+    });
+    session.setAwareness(presence);
     const onStatus = (event: { status: string }) => {
       setStatus(
         event.status === 'connected'
@@ -95,6 +114,8 @@ export function useBoardDoc(boardId: string) {
       provider.off('status', onStatus);
       provider.off('sync', onSync);
       provider.destroy();
+      presence.destroy();
+      session.setAwareness(null);
     };
   }, [session, boardId]);
 
@@ -151,5 +172,5 @@ export function useBoardDoc(boardId: string) {
     };
   }, [session]);
 
-  return { notes, status, loaded, canUndo, canRedo, actions };
+  return { notes, status, loaded, canUndo, canRedo, actions, awareness };
 }

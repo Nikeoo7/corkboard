@@ -1,8 +1,12 @@
 'use client';
 
 import { BOARD_HEIGHT, BOARD_WIDTH, MAX_NOTES, type Note } from '@corkboard/shared';
+import type { PointerEvent } from 'react';
 import type { BoardActions, SyncStatus } from '@/lib/board/use-board-doc';
+import type { Presence } from '@/lib/board/use-presence';
 import { NoteCard } from './note-card';
+import { PresenceBar } from './presence-bar';
+import { RemoteCursors } from './remote-cursors';
 
 const STATUS: Record<SyncStatus, { label: string; dot: string }> = {
   connecting: { label: 'Connecting...', dot: 'bg-zinc-400' },
@@ -18,20 +22,37 @@ interface BoardViewProps {
   canUndo: boolean;
   canRedo: boolean;
   actions: BoardActions;
+  /** Who else is on the board, and your own name and mouse. */
+  presence: Presence;
 }
 
 const toolbarButton =
   'rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 disabled:opacity-40 disabled:hover:bg-transparent dark:border-zinc-700 dark:hover:bg-zinc-800';
 
 /** Draws the board. It does not know where the board comes from: that is up to the parent. */
-export function BoardView({ notes, status, loaded, canUndo, canRedo, actions }: BoardViewProps) {
+export function BoardView({
+  notes,
+  status,
+  loaded,
+  canUndo,
+  canRedo,
+  actions,
+  presence,
+}: BoardViewProps) {
   const count = notes.length;
+
+  // Your mouse position on the board itself, so it means the same place on every screen.
+  function onPointerMove(e: PointerEvent<HTMLDivElement>) {
+    const board = e.currentTarget.getBoundingClientRect();
+    presence.setCursor({ x: e.clientX - board.left, y: e.clientY - board.top });
+  }
 
   return (
     <div className="flex h-screen flex-col">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h1 className="text-lg font-semibold tracking-tight">Corkboard</h1>
         <div className="flex flex-wrap items-center gap-4">
+          <PresenceBar me={presence.me} peers={presence.peers} onRename={presence.rename} />
           <p
             role="status"
             className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"
@@ -72,7 +93,13 @@ export function BoardView({ notes, status, loaded, canUndo, canRedo, actions }: 
       </header>
 
       <main className="relative flex-1 overflow-auto bg-amber-50 dark:bg-zinc-900">
-        <div className="relative" style={{ width: BOARD_WIDTH, height: BOARD_HEIGHT }}>
+        <div
+          data-testid="board-surface"
+          className="relative"
+          style={{ width: BOARD_WIDTH, height: BOARD_HEIGHT }}
+          onPointerMove={onPointerMove}
+          onPointerLeave={() => presence.setCursor(null)}
+        >
           {count === 0 && (
             <p className="absolute left-8 top-8 text-zinc-500">
               {loaded
@@ -80,9 +107,13 @@ export function BoardView({ notes, status, loaded, canUndo, canRedo, actions }: 
                 : 'Loading the board...'}
             </p>
           )}
-          {notes.map((note) => (
-            <NoteCard key={note.id} note={note} actions={actions} />
-          ))}
+          {/* "isolate" keeps the notes' own stacking order inside, so the pointers stay on top. */}
+          <div className="isolate">
+            {notes.map((note) => (
+              <NoteCard key={note.id} note={note} actions={actions} />
+            ))}
+          </div>
+          <RemoteCursors peers={presence.peers} />
         </div>
       </main>
     </div>

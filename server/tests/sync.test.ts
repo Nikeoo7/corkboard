@@ -156,3 +156,52 @@ describe('two people on one board', () => {
     );
   });
 });
+
+describe('who is here', () => {
+  it('shows each person to the others, follows changes, and forgets people who leave', async () => {
+    const alice = person('p1');
+    const bob = person('p1');
+    await synced(alice, bob);
+
+    alice.provider.awareness.setLocalState({ name: 'Ada', color: '#2563eb', cursor: null });
+    const aliceId = alice.doc.clientID;
+    await until(
+      () => bob.provider.awareness.getStates().get(aliceId)?.name === 'Ada',
+      'Bob to see Ada',
+    );
+
+    alice.provider.awareness.setLocalStateField('cursor', { x: 40, y: 50 });
+    await until(
+      () => bob.provider.awareness.getStates().get(aliceId)?.cursor?.x === 40,
+      "Bob to see Ada's mouse",
+    );
+
+    alice.provider.disconnect();
+    await until(() => !bob.provider.awareness.getStates().has(aliceId), 'Bob to see that Ada left');
+  });
+
+  it('shows a latecomer who is already on the board', async () => {
+    const alice = person('p2');
+    await synced(alice);
+    alice.provider.awareness.setLocalState({ name: 'Ada', color: '#2563eb', cursor: null });
+
+    const carol = person('p2');
+    await synced(carol);
+
+    await until(
+      () => carol.provider.awareness.getStates().get(alice.doc.clientID)?.name === 'Ada',
+      'Carol to see Ada',
+    );
+  });
+
+  it('keeps boards separate', async () => {
+    const alice = person('p3');
+    const bob = person('p4');
+    await synced(alice, bob);
+    alice.provider.awareness.setLocalState({ name: 'Ada', color: '#2563eb', cursor: null });
+
+    // Give a wrongly-delivered message time to arrive, then check that nothing did.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(bob.provider.awareness.getStates().has(alice.doc.clientID)).toBe(false);
+  });
+});
