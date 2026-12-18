@@ -1,5 +1,4 @@
 import type { AddressInfo } from 'node:net';
-import { createNote, type Note } from '@corkboard/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createServer } from '../src/server';
@@ -23,30 +22,20 @@ afterEach(async () => {
   await new Promise<void>((resolve) => running.server.close(() => resolve()));
 });
 
-/** Opens a connection and collects every message, so none is missed. */
-async function connect(path: string, origin: string | undefined = ORIGIN) {
+/**
+ * Opens a connection. The server sends its first message the moment the connection is accepted,
+ * so we start listening for it right away, before the connection has finished opening.
+ */
+function connect(path: string, origin: string | undefined = ORIGIN) {
   const ws = new WebSocket(`ws://localhost:${port}${path}`, { headers: origin ? { origin } : {} });
   open.push(ws);
-  const inbox: unknown[] = [];
-  const waiting: Array<(message: unknown) => void> = [];
-  ws.on('message', (data) => {
-    const message = JSON.parse(data.toString());
-    const next = waiting.shift();
-    if (next) next(message);
-    else inbox.push(message);
-  });
-  await new Promise<void>((resolve, reject) => {
-    ws.once('open', resolve);
+  const firstMessage = new Promise<Buffer>((resolve) =>
+    ws.once('message', (data) => resolve(data as Buffer)),
+  );
+  return new Promise<{ ws: WebSocket; firstMessage: Promise<Buffer> }>((resolve, reject) => {
+    ws.once('open', () => resolve({ ws, firstMessage }));
     ws.once('error', reject);
   });
-  return {
-    ws,
-    next: () =>
-      new Promise<unknown>((resolve) => {
-        if (inbox.length > 0) resolve(inbox.shift());
-        else waiting.push(resolve);
-      }),
-  };
 }
 
 /** Tries to connect and reports how the server answered (a status code), without throwing. */
@@ -61,47 +50,45 @@ function connectRefused(path: string, origin?: string) {
   });
 }
 
-const addNote = (note: Note) => JSON.stringify({ type: 'action', action: { type: 'add', note } });
+const closeCode = (ws: WebSocket) =>
+  new Promise<number>((resolve) => ws.once('close', (code) => resolve(code)));
 
 describe('WebSocket endpoint', () => {
-  it('sends the board as soon as someone connects', async () => {
-    const a = await connect('/ws?board=t1');
-    expect(await a.next()).toEqual({ type: 'snapshot', notes: [] });
-  });
+  it('accepts a connection to a board and starts the handshake', async () => {
+    const { firstMessage } = await connect('/ws/board-1');
 
-  it('passes a change from one person to another, and shows it to a late joiner', async () => {
-    const a = await connect('/ws?board=t2');
-    await a.next();
-    const b = await connect('/ws?board=t2');
-    await b.next();
-
-    const note = createNote(0, 'n1');
-    a.ws.send(addNote(note));
-    expect(await b.next()).toEqual({ type: 'action', action: { type: 'add', note } });
-
-    const late = await connect('/ws?board=t2');
-    expect(await late.next()).toEqual({ type: 'snapshot', notes: [note] });
+    expect([...(await firstMessage).subarray(0, 2)]).toEqual([0, 0]); // sync step 1
   });
 
   it('refuses a missing or invalid board id', async () => {
-    expect(await connectRefused('/ws', ORIGIN)).toBe(400);
-    expect(await connectRefused('/ws?board=bad%20id', ORIGIN)).toBe(400);
+    expect(await connectRefused('/ws', ORIGIN)).toBe(404);
+    expect(await connectRefused('/ws/', ORIGIN)).toBe(404);
+    expect(await connectRefused('/ws/bad%20id', ORIGIN)).toBe(400);
+    expect(await connectRefused('/ws/%E0%A4%A', ORIGIN)).toBe(400);
   });
 
   it('refuses pages from another website', async () => {
-    expect(await connectRefused('/ws?board=t3', 'https://evil.example')).toBe(403);
+    expect(await connectRefused('/ws/board-1', 'https://evil.example')).toBe(403);
   });
 
   it('refuses other paths', async () => {
-    expect(await connectRefused('/elsewhere?board=t3', ORIGIN)).toBe(404);
+    expect(await connectRefused('/elsewhere/board-1', ORIGIN)).toBe(404);
   });
 
-  it('closes the connection of someone who sends nonsense', async () => {
-    const a = await connect('/ws?board=t4');
-    await a.next();
-    const closed = new Promise<number>((resolve) => a.ws.once('close', (code) => resolve(code)));
+  it('closes a connection that sends text instead of binary', async () => {
+    const { ws } = await connect('/ws/board-1');
+    const closed = closeCode(ws);
 
-    a.ws.send(JSON.stringify({ type: 'action', action: { type: 'replace', notes: [] } }));
+    ws.send('hello');
+
+    expect(await closed).toBe(1003);
+  });
+
+  it('closes a connection that sends a broken message', async () => {
+    const { ws } = await connect('/ws/board-1');
+    const closed = closeCode(ws);
+
+    ws.send(new Uint8Array([0, 9]), { binary: true }); // sync message of a kind that does not exist
 
     expect(await closed).toBe(1008);
   });
@@ -109,5 +96,17 @@ describe('WebSocket endpoint', () => {
   it('still answers normal HTTP requests on the same port', async () => {
     const res = await fetch(`http://localhost:${port}/api/health`);
     expect(res.status).toBe(200);
+  });
+
+  it('frees a board once everyone has left', async () => {
+    const { ws } = await connect('/ws/board-1');
+    expect(running.realtime.rooms.roomCount).toBe(1);
+
+    const closed = closeCode(ws);
+    ws.close();
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(running.realtime.rooms.roomCount).toBe(0);
   });
 });

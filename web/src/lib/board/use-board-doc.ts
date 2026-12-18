@@ -1,0 +1,155 @@
+'use client';
+
+import {
+  addNote,
+  createNote,
+  editNoteText,
+  moveNote,
+  notesMap,
+  raiseNote,
+  readNotes,
+  recolorNote,
+  removeNote,
+  type NoteColor,
+} from '@corkboard/shared';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { WebsocketProvider } from 'y-websocket';
+import * as Y from 'yjs';
+import { SERVER_URL } from '@/lib/config';
+import { toWebSocketUrl } from './ws-url';
+
+export type SyncStatus = 'connecting' | 'live' | 'offline';
+
+/** Everything a person can do to the board. Each one changes the shared document. */
+export interface BoardActions {
+  add(): void;
+  move(id: string, x: number, y: number): void;
+  editText(id: string, text: string): void;
+  recolor(id: string, color: NoteColor): void;
+  raise(id: string): void;
+  remove(id: string): void;
+  undo(): void;
+  redo(): void;
+}
+
+/** This browser's copy of the board: the Yjs document, an undo history, and the notes as plain data. */
+function createSession() {
+  const doc = new Y.Doc();
+  // Undo only tracks changes made on this screen, never changes that arrive from other people.
+  const undo = new Y.UndoManager(notesMap(doc));
+
+  let notes = readNotes(doc);
+  const listeners = new Set<() => void>();
+  notesMap(doc).observeDeep(() => {
+    notes = readNotes(doc);
+    for (const listener of listeners) listener();
+  });
+
+  return {
+    doc,
+    undo,
+    getNotes: () => notes,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/**
+ * Connects to a board and keeps it in sync.
+ *
+ * The Yjs document lives in this browser. Your changes go into it at once (so the screen reacts
+ * immediately) and y-websocket sends them to the server. Changes from other people arrive the same
+ * way and are merged in, in whatever order they come. If the connection drops, you keep working,
+ * and everything is merged when it comes back.
+ */
+export function useBoardDoc(boardId: string) {
+  const [session] = useState(createSession);
+  const notes = useSyncExternalStore(session.subscribe, session.getNotes, session.getNotes);
+  const [status, setStatus] = useState<SyncStatus>('connecting');
+  const [loaded, setLoaded] = useState(false); // true once the board has been received at least once
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+
+  // The connection.
+  useEffect(() => {
+    const provider = new WebsocketProvider(toWebSocketUrl(SERVER_URL), boardId, session.doc);
+    const onStatus = (event: { status: string }) => {
+      setStatus(
+        event.status === 'connected'
+          ? 'live'
+          : event.status === 'connecting'
+            ? 'connecting'
+            : 'offline',
+      );
+    };
+    const onSync = (isSynced: boolean) => {
+      if (isSynced) setLoaded(true);
+    };
+    provider.on('status', onStatus);
+    provider.on('sync', onSync);
+    return () => {
+      provider.off('status', onStatus);
+      provider.off('sync', onSync);
+      provider.destroy();
+    };
+  }, [session, boardId]);
+
+  // Undo and redo: the buttons, and Ctrl/Cmd + Z, Shift + Z or Y.
+  useEffect(() => {
+    const { undo } = session;
+    const refresh = () => {
+      setCanUndo(undo.canUndo());
+      setCanRedo(undo.canRedo());
+    };
+    undo.on('stack-item-added', refresh);
+    undo.on('stack-item-popped', refresh);
+    undo.on('stack-cleared', refresh);
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z') {
+        event.preventDefault(); // also replaces the browser's own undo inside a note
+        if (event.shiftKey) undo.redo();
+        else undo.undo();
+      } else if (key === 'y') {
+        event.preventDefault();
+        undo.redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      undo.off('stack-item-added', refresh);
+      undo.off('stack-item-popped', refresh);
+      undo.off('stack-cleared', refresh);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [session]);
+
+  const actions = useMemo<BoardActions>(() => {
+    const { doc, undo } = session;
+    return {
+      add: () => {
+        addNote(doc, createNote(session.getNotes().length));
+      },
+      move: (id, x, y) => moveNote(doc, id, x, y),
+      editText: (id, text) => editNoteText(doc, id, text),
+      recolor: (id, color) => recolorNote(doc, id, color),
+      raise: (id) => raiseNote(doc, id),
+      remove: (id) => removeNote(doc, id),
+      undo: () => {
+        undo.undo();
+      },
+      redo: () => {
+        undo.redo();
+      },
+    };
+  }, [session]);
+
+  return { notes, status, loaded, canUndo, canRedo, actions };
+}

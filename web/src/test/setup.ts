@@ -12,3 +12,39 @@ vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: ReactNode }) =>
     createElement('a', { href, ...rest }, children),
 }));
+
+// y-websocket would open a real network connection. Tests get a pretend provider instead, which
+// can be told to "receive" events: WebsocketProvider.instances[0].emit('status', {...}).
+vi.mock('y-websocket', () => {
+  class WebsocketProvider {
+    static instances: WebsocketProvider[] = [];
+    destroyed = false;
+    private listeners = new Map<string, Set<(arg: unknown) => void>>();
+
+    constructor(
+      readonly url: string,
+      readonly room: string,
+      readonly doc: unknown,
+    ) {
+      WebsocketProvider.instances.push(this);
+    }
+
+    on(event: string, listener: (arg: unknown) => void) {
+      if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+      this.listeners.get(event)!.add(listener);
+    }
+
+    off(event: string, listener: (arg: unknown) => void) {
+      this.listeners.get(event)?.delete(listener);
+    }
+
+    emit(event: string, arg: unknown) {
+      for (const listener of this.listeners.get(event) ?? []) listener(arg);
+    }
+
+    destroy() {
+      this.destroyed = true;
+    }
+  }
+  return { WebsocketProvider };
+});

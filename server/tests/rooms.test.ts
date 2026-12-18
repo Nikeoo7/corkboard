@@ -1,100 +1,148 @@
-import type { ClientAction, ServerMessage } from '@corkboard/shared';
-import { createNote } from '@corkboard/shared';
+import * as decoding from 'lib0/decoding';
+import * as encoding from 'lib0/encoding';
+import * as syncProtocol from 'y-protocols/sync';
+import * as Y from 'yjs';
+import { addNote, createNote, readNotes } from '@corkboard/shared';
 import { describe, expect, it } from 'vitest';
-import { RoomManager, type Client } from '../src/realtime/rooms';
+import { RoomManager, type Connection } from '../src/realtime/rooms';
 
-function fakeClient() {
-  const received: ServerMessage[] = [];
-  const client: Client = { send: (message) => received.push(message) };
-  return { client, received };
+/** A pretend connection that remembers everything it was sent. */
+function fakeConnection() {
+  const sent: Uint8Array[] = [];
+  const connection: Connection = { readyState: 1, send: (data) => sent.push(data) };
+  return { connection, sent };
 }
 
-const add = (id: string): ClientAction => ({ type: 'add', note: createNote(0, id) });
+/** The kind of message it is: [0, 0] = sync step 1, [0, 1] = step 2, [0, 2] = update. */
+function kind(message: Uint8Array) {
+  const decoder = decoding.createDecoder(message);
+  return [decoding.readVarUint(decoder), decoding.readVarUint(decoder)];
+}
+
+/** A message carrying one change, as a browser would send it. */
+function updateMessage(update: Uint8Array) {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, 0);
+  syncProtocol.writeUpdate(encoder, update);
+  return encoding.toUint8Array(encoder);
+}
+
+/** Makes one change on a fresh document and returns it as an update. */
+function aChange(id: string) {
+  const doc = new Y.Doc();
+  let update: Uint8Array = new Uint8Array();
+  doc.on('update', (u: Uint8Array) => (update = u));
+  addNote(doc, createNote(0, id));
+  return update;
+}
 
 describe('RoomManager', () => {
-  it('sends an empty board to the first person who joins', () => {
+  it('starts the handshake when someone joins', () => {
     const rooms = new RoomManager();
-    const a = fakeClient();
+    const a = fakeConnection();
 
-    rooms.join('r1', a.client);
+    rooms.join('r1', a.connection);
 
-    expect(a.received).toEqual([{ type: 'snapshot', notes: [] }]);
+    expect(a.sent).toHaveLength(1);
+    expect(kind(a.sent[0])).toEqual([0, 0]); // sync step 1
   });
 
-  it('passes an action on to everyone else, but not back to the sender', () => {
+  it('puts people on the same board together and others apart', () => {
     const rooms = new RoomManager();
-    const a = fakeClient();
-    const b = fakeClient();
-    rooms.join('r1', a.client);
-    rooms.join('r1', b.client);
+    const first = rooms.join('r1', fakeConnection().connection);
+    const second = rooms.join('r1', fakeConnection().connection);
+    const other = rooms.join('r2', fakeConnection().connection);
 
-    rooms.receive('r1', a.client, add('n1'));
-
-    expect(b.received.at(-1)).toEqual({ type: 'action', action: add('n1') });
-    expect(a.received).toHaveLength(1); // only its own snapshot
+    expect(second).toBe(first);
+    expect(other).not.toBe(first);
+    expect(rooms.roomCount).toBe(2);
   });
 
-  it('gives a late joiner the board as it is now', () => {
+  it('applies a change from one person and passes it to everyone in the room', () => {
     const rooms = new RoomManager();
-    const a = fakeClient();
-    rooms.join('r1', a.client);
-    rooms.receive('r1', a.client, add('n1'));
-    rooms.receive('r1', a.client, { type: 'edit', id: 'n1', text: 'hello' });
+    const alice = fakeConnection();
+    const bob = fakeConnection();
+    const room = rooms.join('r1', alice.connection);
+    rooms.join('r1', bob.connection);
+    const bobBefore = bob.sent.length;
 
-    const late = fakeClient();
-    rooms.join('r1', late.client);
+    room.receive(alice.connection, updateMessage(aChange('n1')));
 
-    const snapshot = late.received[0];
-    expect(snapshot.type).toBe('snapshot');
-    if (snapshot.type === 'snapshot') {
-      expect(snapshot.notes).toHaveLength(1);
-      expect(snapshot.notes[0].text).toBe('hello');
-    }
+    expect(readNotes(room.doc).map((n) => n.id)).toEqual(['n1']);
+    expect(bob.sent.length).toBe(bobBefore + 1);
+    expect(kind(bob.sent[bob.sent.length - 1])).toEqual([0, 2]); // an update
   });
 
-  it('keeps rooms apart', () => {
+  it('answers a handshake with what the other side is missing', () => {
     const rooms = new RoomManager();
-    const a = fakeClient();
-    const other = fakeClient();
-    rooms.join('r1', a.client);
-    rooms.join('r2', other.client);
+    const alice = fakeConnection();
+    const room = rooms.join('r1', alice.connection);
+    room.receive(alice.connection, updateMessage(aChange('n1')));
 
-    rooms.receive('r1', a.client, add('n1'));
+    // A newcomer says "I have nothing" (sync step 1 with an empty document).
+    const newcomer = fakeConnection();
+    rooms.join('r1', newcomer.connection);
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, 0);
+    syncProtocol.writeSyncStep1(encoder, new Y.Doc());
+    const before = newcomer.sent.length;
+    room.receive(newcomer.connection, encoding.toUint8Array(encoder));
 
-    expect(other.received).toHaveLength(1); // only its snapshot
+    expect(newcomer.sent.length).toBe(before + 1);
+    expect(kind(newcomer.sent[newcomer.sent.length - 1])).toEqual([0, 1]); // sync step 2: the board
   });
 
-  it('does not pass on actions that change nothing', () => {
+  it('ignores message types it does not handle yet', () => {
     const rooms = new RoomManager();
-    const a = fakeClient();
-    const b = fakeClient();
-    rooms.join('r1', a.client);
-    rooms.join('r1', b.client);
+    const a = fakeConnection();
+    const room = rooms.join('r1', a.connection);
+    const before = a.sent.length;
 
-    rooms.receive('r1', a.client, { type: 'remove', id: 'does-not-exist' });
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, 1); // awareness
+    encoding.writeVarUint(encoder, 0);
+    room.receive(a.connection, encoding.toUint8Array(encoder));
 
-    expect(b.received).toHaveLength(1);
+    expect(a.sent.length).toBe(before);
   });
 
-  it('ignores actions from someone who is not in the room', () => {
+  it('refuses a broken message', () => {
     const rooms = new RoomManager();
-    const a = fakeClient();
-    const stranger = fakeClient();
-    rooms.join('r1', a.client);
+    const a = fakeConnection();
+    const room = rooms.join('r1', a.connection);
 
-    rooms.receive('r1', stranger.client, add('n1'));
-
-    expect(a.received).toHaveLength(1);
+    const bad = encoding.createEncoder();
+    encoding.writeVarUint(bad, 0);
+    encoding.writeVarUint(bad, 9); // no such sync message
+    expect(() => room.receive(a.connection, encoding.toUint8Array(bad))).toThrow();
+    expect(() => room.receive(a.connection, new Uint8Array([]))).toThrow();
   });
 
-  it('drops an empty room, so the memory is freed', () => {
+  it('does not send to a connection that is no longer open', () => {
     const rooms = new RoomManager();
-    const a = fakeClient();
-    rooms.join('r1', a.client);
+    const alice = fakeConnection();
+    const closed = fakeConnection();
+    const room = rooms.join('r1', alice.connection);
+    rooms.join('r1', closed.connection);
+    (closed.connection as { readyState: number }).readyState = 3;
+    const before = closed.sent.length;
+
+    room.receive(alice.connection, updateMessage(aChange('n1')));
+
+    expect(closed.sent.length).toBe(before);
+  });
+
+  it('drops a board when the last person leaves, so the memory is freed', () => {
+    const rooms = new RoomManager();
+    const a = fakeConnection();
+    const b = fakeConnection();
+    const room = rooms.join('r1', a.connection);
+    rooms.join('r1', b.connection);
+
+    rooms.leave(room, a.connection);
     expect(rooms.roomCount).toBe(1);
 
-    rooms.leave('r1', a.client);
-
+    rooms.leave(room, b.connection);
     expect(rooms.roomCount).toBe(0);
   });
 });

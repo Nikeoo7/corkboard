@@ -20,3 +20,6 @@ export const NOTE_MAX_LENGTH = 500;
 
 /** Most notes one board can hold. Keeps a single board (and its messages) a sensible size. */
 export const MAX_NOTES = 200;
+
+/** Board ids appear in URLs, so only plain characters are allowed. */
+export const BOARD_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;

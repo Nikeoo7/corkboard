@@ -1,24 +1,34 @@
-import { boardReducer, createNote, initialBoard, MAX_NOTES } from '@corkboard/shared';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useReducer } from 'react';
-import { describe, expect, it } from 'vitest';
-import type { SyncStatus } from '@/lib/board/use-board-sync';
+import { act } from 'react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { lastProvider, resetProviders } from '@/test/fake-provider';
+import { useBoardDoc } from '@/lib/board/use-board-doc';
 import { BoardView } from './board-view';
 
-/** Keeps the board in plain local state, so these tests need no server. */
-function Board({ status = 'live' }: { status?: SyncStatus }) {
-  const [board, dispatch] = useReducer(boardReducer, initialBoard);
-  return <BoardView board={board} status={status} dispatch={dispatch} />;
+/** The board with a real Yjs document and a pretend connection, so these tests need no server. */
+function Board() {
+  const board = useBoardDoc('test');
+  return <BoardView {...board} />;
 }
+
+beforeEach(() => {
+  resetProviders();
+});
+
+const provider = () => lastProvider();
+const receiveBoard = () => act(() => provider().emit('sync', true));
 
 async function addNote(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Add note' }));
 }
 
 describe('BoardView', () => {
-  it('starts empty and says so', () => {
+  it('says it is loading, then that the board is empty', () => {
     render(<Board />);
+    expect(screen.getByText('Loading the board...')).toBeInTheDocument();
+
+    receiveBoard();
 
     expect(screen.getByText(/The board is empty/)).toBeInTheDocument();
     expect(screen.getByText('0 notes')).toBeInTheDocument();
@@ -28,6 +38,7 @@ describe('BoardView', () => {
   it('adds notes and counts them', async () => {
     const user = userEvent.setup();
     render(<Board />);
+    receiveBoard();
 
     await addNote(user);
     expect(screen.getByText('1 note')).toBeInTheDocument();
@@ -95,18 +106,31 @@ describe('BoardView', () => {
     expect(screen.getByRole('textbox', { name: 'Note text' })).toHaveValue('keep me');
   });
 
-  it('shows whether the board is live', () => {
-    const { rerender } = render(<Board status="live" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Live');
+  it('undoes and redoes with the buttons', async () => {
+    const user = userEvent.setup();
+    render(<Board />);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Redo' })).toBeDisabled();
 
-    rerender(<Board status="offline" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Offline');
+    await addNote(user);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Redo' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
-  it('stops offering new notes when the board is full', () => {
-    const notes = Array.from({ length: MAX_NOTES }, (_, i) => createNote(i, `n${i}`));
-    render(<BoardView board={{ notes }} status="live" dispatch={() => {}} />);
+  it('shows whether the board is live', () => {
+    render(<Board />);
+    expect(screen.getByRole('status')).toHaveTextContent('Connecting');
 
-    expect(screen.getByRole('button', { name: 'Add note' })).toBeDisabled();
+    act(() => provider().emit('status', { status: 'connected' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Live');
+
+    act(() => provider().emit('status', { status: 'disconnected' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Offline');
   });
 });

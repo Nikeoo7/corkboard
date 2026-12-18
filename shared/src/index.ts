@@ -1,3 +1,4 @@
 export * from './types.js';
-export * from './reducer.js';
-export * from './protocol.js';
+export * from './geometry.js';
+export * from './text-edit.js';
+export * from './board-doc.js';

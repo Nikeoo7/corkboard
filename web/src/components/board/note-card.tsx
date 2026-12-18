@@ -1,15 +1,9 @@
 'use client';
 
-import {
-  NOTE_COLORS,
-  NOTE_HEIGHT,
-  NOTE_MAX_LENGTH,
-  NOTE_WIDTH,
-  type ClientAction,
-  type Note,
-  type NoteColor,
-} from '@corkboard/shared';
+import { NOTE_COLORS, NOTE_HEIGHT, NOTE_WIDTH, type Note, type NoteColor } from '@corkboard/shared';
 import { useRef, type PointerEvent } from 'react';
+import type { BoardActions } from '@/lib/board/use-board-doc';
+import { NoteTextarea } from './note-textarea';
 
 const PAPER: Record<NoteColor, string> = {
   yellow: 'bg-yellow-200',
@@ -37,13 +31,7 @@ const LABEL: Record<NoteColor, string> = {
 
 type DragStart = { pointerX: number; pointerY: number; noteX: number; noteY: number };
 
-export function NoteCard({
-  note,
-  dispatch,
-}: {
-  note: Note;
-  dispatch: (action: ClientAction) => void;
-}) {
+export function NoteCard({ note, actions }: { note: Note; actions: BoardActions }) {
   const drag = useRef<DragStart | null>(null);
 
   // Dragging works from the top bar only, so clicking in the text never moves the note.
@@ -51,18 +39,17 @@ export function NoteCard({
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture?.(e.pointerId); // keep receiving moves outside the bar
     drag.current = { pointerX: e.clientX, pointerY: e.clientY, noteX: note.x, noteY: note.y };
-    dispatch({ type: 'raise', id: note.id });
+    actions.raise(note.id);
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
     const start = drag.current;
     if (!start) return;
-    dispatch({
-      type: 'move',
-      id: note.id,
-      x: start.noteX + e.clientX - start.pointerX,
-      y: start.noteY + e.clientY - start.pointerY,
-    });
+    actions.move(
+      note.id,
+      start.noteX + e.clientX - start.pointerX,
+      start.noteY + e.clientY - start.pointerY,
+    );
   }
 
   function endDrag() {
@@ -93,7 +80,7 @@ export function NoteCard({
               aria-pressed={note.color === color}
               // Pressing a swatch must not start a drag.
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => dispatch({ type: 'recolor', id: note.id, color })}
+              onClick={() => actions.recolor(note.id, color)}
               className={`h-4 w-4 rounded-full border border-black/20 ${SWATCH[color]} ${
                 note.color === color
                   ? 'ring-2 ring-zinc-900 ring-offset-1 ring-offset-transparent'
@@ -106,20 +93,13 @@ export function NoteCard({
           type="button"
           aria-label="Delete note"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => dispatch({ type: 'remove', id: note.id })}
+          onClick={() => actions.remove(note.id)}
           className="rounded px-1.5 text-lg leading-none text-zinc-700 hover:bg-black/10 hover:text-zinc-900"
         >
           ×
         </button>
       </div>
-      <textarea
-        aria-label="Note text"
-        value={note.text}
-        maxLength={NOTE_MAX_LENGTH}
-        placeholder="Write something..."
-        onChange={(e) => dispatch({ type: 'edit', id: note.id, text: e.target.value })}
-        className="min-h-0 flex-1 resize-none bg-transparent p-2 text-base outline-none placeholder:text-zinc-500"
-      />
+      <NoteTextarea value={note.text} onChange={(text) => actions.editText(note.id, text)} />
     </article>
   );
 }

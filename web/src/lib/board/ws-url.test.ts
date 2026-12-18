@@ -2,21 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { toWebSocketUrl } from './ws-url';
 
 describe('toWebSocketUrl', () => {
-  it('switches http to ws and adds the board id', () => {
-    expect(toWebSocketUrl('http://localhost:4100', 'demo')).toBe(
-      'ws://localhost:4100/ws?board=demo',
-    );
+  it('switches http to ws and points at the sync endpoint', () => {
+    expect(toWebSocketUrl('http://localhost:4100')).toBe('ws://localhost:4100/ws');
   });
 
   it('switches https to wss', () => {
-    expect(toWebSocketUrl('https://api.example.com', 'demo')).toBe(
-      'wss://api.example.com/ws?board=demo',
-    );
+    expect(toWebSocketUrl('https://api.example.com')).toBe('wss://api.example.com/ws');
   });
 
-  it('ignores a path or trailing slash on the server address', () => {
-    expect(toWebSocketUrl('http://localhost:4100/', 'a-b_c')).toBe(
-      'ws://localhost:4100/ws?board=a-b_c',
-    );
+  it('ignores a trailing slash or path on the server address', () => {
+    expect(toWebSocketUrl('http://localhost:4100/')).toBe('ws://localhost:4100/ws');
+    expect(toWebSocketUrl('http://localhost:4100/api')).toBe('ws://localhost:4100/ws');
   });
 });

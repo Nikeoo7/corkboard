@@ -14,14 +14,16 @@ A real-time collaborative sticky-note board. Share a link, add notes together, a
 - Live cursors and a "who's here" list show who is on the board.
 - Boards are saved in MongoDB, so they survive restarts.
 
-## Architecture (planned)
+## Architecture
 
 ```mermaid
 flowchart LR
-  A[Browser A<br/>Next.js + React] <-- WebSocket --> S[Node server<br/>Yjs sync + presence]
-  B[Browser B<br/>Next.js + React] <-- WebSocket --> S
-  S --> M[(MongoDB Atlas<br/>saved boards)]
+  A[Browser A<br/>Next.js + React<br/>Yjs document] <-->|WebSocket| S[Node server<br/>Yjs document per board]
+  B[Browser B<br/>Next.js + React<br/>Yjs document] <-->|WebSocket| S
+  S -.-> M[(MongoDB Atlas<br/>saved boards, Step 6)]
 ```
+
+Every browser keeps a full copy of the board as a Yjs CRDT, so edits made at the same time (or offline) merge to the same result for everyone. How it works: [docs/crdt-sync.md](docs/crdt-sync.md).
 
 ## Project layout
 
@@ -42,7 +44,7 @@ cp web/.env.example web/.env.local
 npm run dev
 ```
 
-Then open http://localhost:3100. The home page shows whether it can reach the server.
+Then open http://localhost:3100. The home page shows whether it can reach the server. Open http://localhost:3100/board in two windows to try the live board.
 
 ## Scripts
 
@@ -64,7 +66,7 @@ Real secrets live only in git-ignored `.env` files. The `.env.example` files hol
 - [x] Project setup, tests and CI
 - [x] Board UI (create, drag, edit, recolor, delete notes)
 - [x] Real-time sync with plain WebSockets, and [where it breaks](docs/websocket-limits.md)
-- [ ] Conflict-free sync with Yjs
+- [x] Conflict-free sync with Yjs, with per-person undo ([how](docs/crdt-sync.md))
 - [ ] Presence (live cursors, who's here)
 - [ ] Saving boards in MongoDB, share links, view-only links
 - [ ] Keyboard shortcuts, accessibility, export, dark mode

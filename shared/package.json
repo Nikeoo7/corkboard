@@ -13,14 +13,14 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc",
     "dev": "tsc --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "lint": "eslint .",
     "test": "vitest run"
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
