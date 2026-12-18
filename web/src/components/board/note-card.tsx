@@ -1,15 +1,15 @@
 'use client';
 
-import { useRef, type Dispatch, type PointerEvent } from 'react';
-import type { BoardAction } from '@/lib/board/reducer';
 import {
   NOTE_COLORS,
   NOTE_HEIGHT,
   NOTE_MAX_LENGTH,
   NOTE_WIDTH,
+  type ClientAction,
   type Note,
   type NoteColor,
-} from '@/lib/board/types';
+} from '@corkboard/shared';
+import { useRef, type PointerEvent } from 'react';
 
 const PAPER: Record<NoteColor, string> = {
   yellow: 'bg-yellow-200',
@@ -37,7 +37,13 @@ const LABEL: Record<NoteColor, string> = {
 
 type DragStart = { pointerX: number; pointerY: number; noteX: number; noteY: number };
 
-export function NoteCard({ note, dispatch }: { note: Note; dispatch: Dispatch<BoardAction> }) {
+export function NoteCard({
+  note,
+  dispatch,
+}: {
+  note: Note;
+  dispatch: (action: ClientAction) => void;
+}) {
   const drag = useRef<DragStart | null>(null);
 
   // Dragging works from the top bar only, so clicking in the text never moves the note.

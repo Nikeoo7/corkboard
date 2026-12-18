@@ -1,0 +1,12 @@
+{
+  // Type-checks the tests together with the source (Vitest resolves imports "bundler" style).
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "rootDir": "..",
+    "declaration": false,
+    "noEmit": true
+  },
+  "include": ["../src", "./**/*.ts"]
+}

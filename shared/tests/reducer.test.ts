@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { boardReducer, clampPosition, createNote, initialBoard, type BoardState } from './reducer';
-import { BOARD_HEIGHT, BOARD_WIDTH, NOTE_HEIGHT, NOTE_MAX_LENGTH, NOTE_WIDTH } from './types';
+import {
+  boardReducer,
+  clampPosition,
+  createNote,
+  initialBoard,
+  type BoardState,
+} from '../src/reducer';
+import {
+  BOARD_HEIGHT,
+  BOARD_WIDTH,
+  MAX_NOTES,
+  NOTE_HEIGHT,
+  NOTE_MAX_LENGTH,
+  NOTE_WIDTH,
+} from '../src/types';
 
 const a = { ...createNote(0, 'a'), x: 100, y: 100, text: 'first' };
 const b = { ...createNote(1, 'b'), x: 300, y: 200, text: 'second' };
@@ -33,6 +46,21 @@ describe('boardReducer', () => {
     const state = boardReducer(initialBoard, { type: 'add', note: a });
     expect(state.notes).toEqual([a]);
     expect(boardReducer(state, { type: 'add', note: b }).notes.at(-1)).toBe(b);
+  });
+
+  it('ignores a note whose id is already on the board', () => {
+    expect(boardReducer(two, { type: 'add', note: { ...b, text: 'duplicate' } })).toBe(two);
+  });
+
+  it('stops adding notes at the limit', () => {
+    const full: BoardState = {
+      notes: Array.from({ length: MAX_NOTES }, (_, i) => createNote(i, `n${i}`)),
+    };
+    expect(boardReducer(full, { type: 'add', note: createNote(0, 'one-too-many') })).toBe(full);
+  });
+
+  it('replaces the whole board', () => {
+    expect(boardReducer(two, { type: 'replace', notes: [b] }).notes).toEqual([b]);
   });
 
   it('moves only the chosen note', () => {
@@ -78,6 +106,7 @@ describe('boardReducer', () => {
     expect(boardReducer(two, { type: 'move', id: 'nope', x: 1, y: 1 })).toBe(two);
     expect(boardReducer(two, { type: 'edit', id: 'nope', text: 'x' })).toBe(two);
     expect(boardReducer(two, { type: 'recolor', id: 'nope', color: 'pink' })).toBe(two);
+    expect(boardReducer(two, { type: 'remove', id: 'nope' })).toBe(two);
   });
 
   it('does not change the state it was given', () => {

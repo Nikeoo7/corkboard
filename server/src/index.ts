@@ -1,15 +1,16 @@
-import { createApp } from './app';
 import { env } from './config/env';
+import { createServer } from './server';
 
-const app = createApp();
+const { server, realtime } = createServer();
 
-const server = app.listen(env.PORT, () => {
-  console.log(`Corkboard server listening on http://localhost:${env.PORT}`);
+server.listen(env.PORT, () => {
+  console.log(`Corkboard server listening on http://localhost:${env.PORT} (WebSocket at /ws)`);
 });
 
 // Stop cleanly when the process is asked to quit (Ctrl+C, or the host redeploying).
 function shutdown(signal: string) {
   console.log(`${signal} received, shutting down`);
+  realtime.close();
   server.close(() => process.exit(0));
 }
 process.on('SIGINT', () => shutdown('SIGINT'));

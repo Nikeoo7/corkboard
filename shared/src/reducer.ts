@@ -1,13 +1,14 @@
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
+  MAX_NOTES,
   NOTE_COLORS,
   NOTE_HEIGHT,
-  NOTE_WIDTH,
   NOTE_MAX_LENGTH,
+  NOTE_WIDTH,
   type Note,
   type NoteColor,
-} from './types';
+} from './types.js';
 
 /**
  * The board's whole state is one list of notes. Later in the project this list is shared
@@ -16,13 +17,20 @@ import {
  */
 export type BoardState = { notes: Note[] };
 
-export type BoardAction =
+/** Actions that people (and the server) may send to each other. */
+export type ClientAction =
   | { type: 'add'; note: Note }
   | { type: 'move'; id: string; x: number; y: number }
   | { type: 'edit'; id: string; text: string }
   | { type: 'recolor'; id: string; color: NoteColor }
   | { type: 'raise'; id: string }
   | { type: 'remove'; id: string };
+
+/**
+ * Every action the reducer understands. "replace" swaps the whole board for what the server
+ * says it looks like. It is only ever applied locally, never accepted from the network.
+ */
+export type BoardAction = ClientAction | { type: 'replace'; notes: Note[] };
 
 export const initialBoard: BoardState = { notes: [] };
 
@@ -57,7 +65,13 @@ function update(state: BoardState, id: string, change: Partial<Note>): BoardStat
 export function boardReducer(state: BoardState, action: BoardAction): BoardState {
   switch (action.type) {
     case 'add':
+      // Ignore a second note with the same id, and stop at the limit.
+      if (state.notes.length >= MAX_NOTES || state.notes.some((n) => n.id === action.note.id)) {
+        return state;
+      }
       return { notes: [...state.notes, action.note] };
+    case 'replace':
+      return { notes: action.notes };
     case 'move':
       return update(state, action.id, clampPosition(action.x, action.y));
     case 'edit':
@@ -71,6 +85,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
       return { notes: [...state.notes.filter((n) => n.id !== action.id), note] };
     }
     case 'remove':
+      if (!state.notes.some((n) => n.id === action.id)) return state;
       return { notes: state.notes.filter((n) => n.id !== action.id) };
   }
 }

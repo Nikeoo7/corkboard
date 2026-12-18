@@ -17,3 +17,6 @@ export const BOARD_HEIGHT = 1600;
 export const NOTE_WIDTH = 224;
 export const NOTE_HEIGHT = 208;
 export const NOTE_MAX_LENGTH = 500;
+
+/** Most notes one board can hold. Keeps a single board (and its messages) a sensible size. */
+export const MAX_NOTES = 200;

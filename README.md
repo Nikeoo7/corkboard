@@ -25,14 +25,15 @@ flowchart LR
 
 ## Project layout
 
-| Folder    | What it is                                       |
-| --------- | ------------------------------------------------ |
-| `web/`    | Next.js + React + Tailwind front end (port 3100) |
-| `server/` | Node + Express + TypeScript server (port 4100)   |
+| Folder    | What it is                                                             |
+| --------- | ---------------------------------------------------------------------- |
+| `web/`    | Next.js + React + Tailwind front end (port 3100)                       |
+| `server/` | Node + Express + TypeScript server, HTTP API and WebSocket (port 4100) |
+| `shared/` | Board logic and message formats used by both web and server            |
 
 ## Getting started
 
-Needs Node 22 or newer.
+Needs Node 22 or newer. `npm install` also builds the `shared` package (the `prepare` script).
 
 ```bash
 npm install
@@ -61,8 +62,8 @@ Real secrets live only in git-ignored `.env` files. The `.env.example` files hol
 ## Roadmap
 
 - [x] Project setup, tests and CI
-- [ ] Board UI (create, drag, edit, recolor, delete notes)
-- [ ] Real-time sync with plain WebSockets
+- [x] Board UI (create, drag, edit, recolor, delete notes)
+- [x] Real-time sync with plain WebSockets, and [where it breaks](docs/websocket-limits.md)
 - [ ] Conflict-free sync with Yjs
 - [ ] Presence (live cursors, who's here)
 - [ ] Saving boards in MongoDB, share links, view-only links

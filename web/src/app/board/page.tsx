@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { Board } from '@/components/board/board';
+import { LiveBoard } from '@/components/board/live-board';
 
 export const metadata: Metadata = { title: 'Board' };
 
 export default function BoardPage() {
-  return <Board />;
+  return <LiveBoard />;
 }
