@@ -10,7 +10,7 @@ interface RateLimitOptions {
 /**
  * Answers "429 Too Many Requests" when one address asks too often. It counts per address in the
  * server's memory (fine for one server; a bigger setup would share the counts, for example in Redis).
- * Behind a proxy every request seems to come from the proxy until "trust proxy" is set (Step 9).
+ * Behind a proxy every request seems to come from the proxy until TRUST_PROXY is set (see app.ts).
  */
 export function rateLimit({ windowMs, max }: RateLimitOptions): RequestHandler {
   const windows = new Map<string, { count: number; resetAt: number }>();

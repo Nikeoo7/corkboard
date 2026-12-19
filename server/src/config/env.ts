@@ -7,6 +7,10 @@ const envSchema = z
     PORT: z.coerce.number().default(4100),
     // The web app's origin. Only this origin may call the API from a browser (CORS).
     CLIENT_ORIGIN: z.string().default('http://localhost:3100'),
+    // How many proxies sit in front of the server (for example 1 on Render). The rate limiter uses
+    // this to find the visitor's real address. Leave it at 0 when nothing is in front: otherwise a
+    // visitor could fake their address with a header and dodge the limit.
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
     // Where boards are saved (a MongoDB connection string). Leave it empty to keep boards in the
     // server's memory only: handy for trying things, but boards vanish when the server stops.
     // This is a secret: it belongs only in the git-ignored server/.env file.

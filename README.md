@@ -4,7 +4,7 @@
 
 A real-time collaborative sticky-note board. Share a link, add notes together, and watch each other's changes appear live. No accounts needed.
 
-> **Status:** work in progress. The project is built in small steps; see the roadmap below.
+> **Status:** feature-complete and tested; not hosted online yet (see [docs/deploying.md](docs/deploying.md)). To try it, run it locally in two minutes (below).
 
 ## Vision
 
@@ -61,6 +61,10 @@ Without a database, boards are kept in the server's memory and disappear when it
 | `npm run build`            | Builds both packages                                                         |
 | `npm run format`           | Formats the code with Prettier                                               |
 
+## Testing
+
+The interesting part: random "people" edit copies of a board over a bad network, and every copy must end up identical. Each run is repeatable from a seed, and CI runs hundreds of seeds. See [docs/testing.md](docs/testing.md).
+
 ## Security
 
 Real secrets live only in git-ignored `.env` files. The `.env.example` files hold placeholders only, and CI runs a secret scan (gitleaks) on every push.
@@ -75,4 +79,5 @@ Real secrets live only in git-ignored `.env` files. The `.env.example` files hol
 - [x] Saving boards in MongoDB, share links, view-only links ([how](docs/persistence-and-sharing.md))
 - [x] Keyboard shortcuts, accessibility, export, dark mode ([how](docs/polish.md))
 - [x] Convergence tests with simulated users, run in CI ([how](docs/testing.md))
-- [ ] Live demo, architecture write-up and GIF
+- [x] Production settings (`TRUST_PROXY`), deploy guide ([how](docs/deploying.md))
+- [ ] Demo GIF
