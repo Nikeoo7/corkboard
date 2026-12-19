@@ -6,6 +6,8 @@ A real-time collaborative sticky-note board. Share a link, add notes together, a
 
 > **Status:** feature-complete and tested; not hosted online yet (see [docs/deploying.md](docs/deploying.md)). To try it, run it locally in two minutes (below).
 
+![Corkboard demo: adding, dragging and recoloring notes, then switching to dark mode](docs/demo.gif)
+
 ## Vision
 
 - Create a board, share its link, and anyone can join with just a display name. A separate view-only link lets people watch without being able to change anything.
@@ -80,4 +82,4 @@ Real secrets live only in git-ignored `.env` files. The `.env.example` files hol
 - [x] Keyboard shortcuts, accessibility, export, dark mode ([how](docs/polish.md))
 - [x] Convergence tests with simulated users, run in CI ([how](docs/testing.md))
 - [x] Production settings (`TRUST_PROXY`), deploy guide ([how](docs/deploying.md))
-- [ ] Demo GIF
+- [x] Demo GIF
