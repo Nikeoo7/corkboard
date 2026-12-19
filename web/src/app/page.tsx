@@ -1,5 +1,6 @@
 import { CreateBoardButton } from '@/components/create-board-button';
 import { ServerStatus } from '@/components/server-status';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function HomePage() {
   return (
@@ -11,6 +12,7 @@ export default function HomePage() {
       </p>
       <CreateBoardButton />
       <ServerStatus />
+      <ThemeToggle />
     </main>
   );
 }

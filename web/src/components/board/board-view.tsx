@@ -1,13 +1,18 @@
 'use client';
 
 import { BOARD_HEIGHT, BOARD_WIDTH, MAX_NOTES, type Note } from '@corkboard/shared';
-import type { PointerEvent } from 'react';
+import { useCallback, useState, type PointerEvent } from 'react';
 import type { BoardActions, SyncStatus } from '@/lib/board/use-board-doc';
 import type { Presence } from '@/lib/board/use-presence';
+import { useShortcuts } from '@/lib/board/use-shortcuts';
+import { ThemeToggle } from '../theme-toggle';
+import { ExportMenu } from './export-menu';
+import { LiveAnnouncer } from './live-announcer';
 import { NoteCard } from './note-card';
 import { PresenceBar } from './presence-bar';
 import { RemoteCursors } from './remote-cursors';
 import { ShareMenu, type ShareKeys } from './share-menu';
+import { ShortcutsDialog } from './shortcuts-dialog';
 
 const STATUS: Record<SyncStatus, { label: string; dot: string }> = {
   connecting: { label: 'Connecting...', dot: 'bg-zinc-400' },
@@ -47,6 +52,18 @@ export function BoardView({
   share,
 }: BoardViewProps) {
   const count = notes.length;
+  const [helpOpen, setHelpOpen] = useState(false);
+  // The note that was just added by this person: its text box gets the cursor.
+  const [newNoteId, setNewNoteId] = useState<string | null>(null);
+
+  const canAdd = !readOnly && count < MAX_NOTES;
+  const addNote = useCallback(() => {
+    const id = actions.add();
+    if (id) setNewNoteId(id);
+  }, [actions]);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+  useShortcuts({ onAdd: canAdd ? addNote : undefined, onHelp: openHelp, disabled: helpOpen });
 
   // Your mouse position on the board itself, so it means the same place on every screen.
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
@@ -56,6 +73,12 @@ export function BoardView({
 
   return (
     <div className="flex h-screen flex-col">
+      <a
+        href="#board"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow dark:focus:bg-zinc-900"
+      >
+        Skip to the board
+      </a>
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h1 className="text-lg font-semibold tracking-tight">Corkboard</h1>
         <div className="flex flex-wrap items-center gap-4">
@@ -70,6 +93,11 @@ export function BoardView({
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             {count} {count === 1 ? 'note' : 'notes'}
           </p>
+          <ThemeToggle />
+          <ExportMenu notes={notes} />
+          <button type="button" aria-keyshortcuts="?" onClick={openHelp} className={toolbarButton}>
+            Shortcuts
+          </button>
           {readOnly ? (
             <p className="rounded-md bg-zinc-200 px-3 py-1.5 text-sm font-medium dark:bg-zinc-800">
               View only
@@ -96,8 +124,9 @@ export function BoardView({
               </div>
               <button
                 type="button"
-                disabled={count >= MAX_NOTES}
-                onClick={actions.add}
+                disabled={!canAdd}
+                aria-keyshortcuts="N"
+                onClick={addNote}
                 className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
               >
                 Add note
@@ -108,7 +137,15 @@ export function BoardView({
         </div>
       </header>
 
-      <main className="relative flex-1 overflow-auto bg-amber-50 dark:bg-zinc-900">
+      <LiveAnnouncer peers={presence.peers} count={count} enabled={loaded} />
+      {helpOpen && <ShortcutsDialog onClose={closeHelp} readOnly={readOnly} />}
+
+      <main
+        id="board"
+        tabIndex={-1}
+        aria-label="Board"
+        className="relative flex-1 overflow-auto bg-amber-50 outline-none dark:bg-zinc-900"
+      >
         <div
           data-testid="board-surface"
           className="relative"
@@ -117,7 +154,7 @@ export function BoardView({
           onPointerLeave={() => presence.setCursor(null)}
         >
           {count === 0 && (
-            <p className="absolute left-8 top-8 text-zinc-500">
+            <p className="absolute left-8 top-8 text-zinc-600 dark:text-zinc-400">
               {loaded
                 ? readOnly
                   ? 'The board is empty.'
@@ -128,7 +165,13 @@ export function BoardView({
           {/* "isolate" keeps the notes' own stacking order inside, so the pointers stay on top. */}
           <div className="isolate">
             {notes.map((note) => (
-              <NoteCard key={note.id} note={note} actions={actions} readOnly={readOnly} />
+              <NoteCard
+                key={note.id}
+                note={note}
+                actions={actions}
+                readOnly={readOnly}
+                focusText={note.id === newNoteId}
+              />
             ))}
           </div>
           <RemoteCursors peers={presence.peers} />

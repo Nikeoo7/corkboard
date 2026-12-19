@@ -23,7 +23,8 @@ export type SyncStatus = 'connecting' | 'live' | 'offline';
 
 /** Everything a person can do to the board. Each one changes the shared document. */
 export interface BoardActions {
-  add(): void;
+  /** Adds a note. Returns its id, or null when nothing was added (view-only, or the board is full). */
+  add(): string | null;
   move(id: string, x: number, y: number): void;
   editText(id: string, text: string): void;
   recolor(id: string, color: NoteColor): void;
@@ -160,7 +161,7 @@ export function useBoardDoc(boardKey: string, { readOnly = false }: { readOnly?:
     if (readOnly) {
       const nothing = () => undefined;
       return {
-        add: nothing,
+        add: () => null,
         move: nothing,
         editText: nothing,
         recolor: nothing,
@@ -172,7 +173,8 @@ export function useBoardDoc(boardKey: string, { readOnly = false }: { readOnly?:
     }
     return {
       add: () => {
-        addNote(doc, createNote(session.getNotes().length));
+        const note = createNote(session.getNotes().length);
+        return addNote(doc, note) ? note.id : null;
       },
       move: (id, x, y) => moveNote(doc, id, x, y),
       editText: (id, text) => editNoteText(doc, id, text),

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useDismiss } from '@/lib/use-dismiss';
 
 /** The two keys a board owner can hand out. */
 export interface ShareKeys {
@@ -45,11 +46,19 @@ function LinkRow({ label, url }: { label: string; url: string }) {
 /** A button that opens a small panel with the edit link and the view-only link. */
 export function ShareMenu({ editKey, viewKey }: ShareKeys) {
   const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dismiss = useCallback((by: 'escape' | 'outside') => {
+    setOpen(false);
+    if (by === 'escape') trigger.current?.focus();
+  }, []);
+  useDismiss(open, container, dismiss);
   const origin = window.location.origin;
 
   return (
-    <div className="relative">
+    <div ref={container} className="relative">
       <button
+        ref={trigger}
         type="button"
         aria-expanded={open}
         aria-controls="share-panel"

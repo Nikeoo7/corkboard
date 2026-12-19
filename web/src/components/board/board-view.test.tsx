@@ -315,3 +315,270 @@ describe('BoardView: view-only', () => {
     expect(screen.getByRole('list', { name: 'People on this board' })).toBeInTheDocument();
   });
 });
+
+describe('BoardView: keyboard', () => {
+  const notesNow = () => readNotes(provider().doc);
+
+  /** A board with one note on it, and the note itself focused (as if reached with Tab). */
+  async function boardWithFocusedNote(Component = Board) {
+    const user = userEvent.setup();
+    render(<Component />);
+    receiveBoard();
+    act(() => {
+      addNoteToDoc(provider().doc, { ...createNote(0, 'n1'), x: 100, y: 100 });
+    });
+    const note = screen.getByRole('article');
+    act(() => note.focus());
+    return { user, note };
+  }
+
+  describe('shortcuts', () => {
+    it('adds a note with N and puts the cursor in its text', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+      receiveBoard();
+
+      await user.keyboard('n');
+
+      expect(screen.getAllByRole('article')).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: 'Note text' })).toHaveFocus();
+    });
+
+    it('does not add a note when N is typed in a note', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+      receiveBoard();
+      await user.keyboard('n');
+
+      await user.keyboard('nnn');
+
+      expect(screen.getAllByRole('article')).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: 'Note text' })).toHaveValue('nnn');
+    });
+
+    it('does not add a note when N is typed in the name box', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+      await user.click(screen.getByRole('textbox', { name: 'Your name' }));
+
+      await user.keyboard('n');
+
+      expect(screen.queryAllByRole('article')).toHaveLength(0);
+    });
+
+    it('leaves Ctrl+N and Cmd+N to the browser', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+
+      await user.keyboard('{Control>}n{/Control}{Meta>}n{/Meta}');
+
+      expect(screen.queryAllByRole('article')).toHaveLength(0);
+    });
+
+    it('does not add notes for a viewer', async () => {
+      const user = userEvent.setup();
+      render(<ViewerBoard />);
+
+      await user.keyboard('n');
+
+      expect(screen.queryAllByRole('article')).toHaveLength(0);
+    });
+
+    it('opens the shortcuts list with ?, and closes it with Escape', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+
+      await user.keyboard('?');
+      expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('opens the shortcuts list from its button and gives the focus back when closed', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+      const opener = screen.getByRole('button', { name: 'Shortcuts' });
+
+      await user.click(opener);
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+    });
+
+    it('keeps Tab inside the open shortcuts list', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+      await user.keyboard('?');
+
+      await user.tab();
+
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    });
+
+    it('does not add notes while the shortcuts list is open', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+      await user.keyboard('?');
+
+      await user.keyboard('n');
+
+      expect(screen.queryAllByRole('article')).toHaveLength(0);
+    });
+
+    it('shows a viewer only the shortcuts that apply to them', async () => {
+      const user = userEvent.setup();
+      render(<ViewerBoard />);
+
+      await user.keyboard('?');
+
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByText('Show this list')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Add a note')).not.toBeInTheDocument();
+      expect(within(dialog).queryByText(/delete it/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('a focused note', () => {
+    it('can be reached with Tab', async () => {
+      const user = userEvent.setup();
+      render(<Board />);
+      receiveBoard();
+      await user.keyboard('n');
+      act(() => (document.activeElement as HTMLElement).blur());
+
+      for (let i = 0; i < 20 && document.activeElement !== screen.getByRole('article'); i++) {
+        await user.tab();
+      }
+
+      expect(screen.getByRole('article')).toHaveFocus();
+    });
+
+    it('moves 10 pixels with the arrow keys, and 50 with Shift', async () => {
+      const { user } = await boardWithFocusedNote();
+
+      await user.keyboard('{ArrowRight}{ArrowDown}');
+      expect(notesNow()[0]).toMatchObject({ x: 110, y: 110 });
+
+      await user.keyboard('{Shift>}{ArrowLeft}{ArrowUp}{/Shift}');
+      expect(notesNow()[0]).toMatchObject({ x: 60, y: 60 });
+    });
+
+    it('stays on the board when moved past the edge', async () => {
+      const { user } = await boardWithFocusedNote();
+
+      await user.keyboard('{Shift>}{ArrowLeft}{ArrowLeft}{ArrowLeft}{/Shift}');
+
+      expect(notesNow()[0].x).toBe(0);
+    });
+
+    it('is deleted with Delete, and the focus moves to the board', async () => {
+      const { user } = await boardWithFocusedNote();
+
+      await user.keyboard('{Delete}');
+
+      expect(screen.queryAllByRole('article')).toHaveLength(0);
+      expect(screen.getByRole('main', { name: 'Board' })).toHaveFocus();
+    });
+
+    it('goes to its text with Enter, and back to the note with Escape', async () => {
+      const { user, note } = await boardWithFocusedNote();
+
+      await user.keyboard('{Enter}');
+      expect(screen.getByRole('textbox', { name: 'Note text' })).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+      expect(note).toHaveFocus();
+    });
+
+    it('is not moved or deleted by keys typed in its text', async () => {
+      const { user } = await boardWithFocusedNote();
+      await user.keyboard('{Enter}');
+
+      await user.keyboard('abc{ArrowLeft}{ArrowRight}{Backspace}');
+
+      expect(notesNow()[0]).toMatchObject({ x: 100, y: 100, text: 'ab' });
+    });
+
+    it('is not changed by keys for a viewer', async () => {
+      const { user } = await boardWithFocusedNote(ViewerBoard);
+
+      await user.keyboard('{ArrowRight}{Delete}{Backspace}');
+
+      expect(screen.getAllByRole('article')).toHaveLength(1);
+      expect(notesNow()[0]).toMatchObject({ x: 100, y: 100 });
+    });
+
+    it('is named after its color', () => {
+      render(<Board />);
+      receiveBoard();
+      act(() => {
+        addNoteToDoc(provider().doc, { ...createNote(0, 'n1'), color: 'pink' });
+      });
+
+      expect(screen.getByRole('article', { name: 'Pink note' })).toBeInTheDocument();
+    });
+  });
+});
+
+describe('BoardView: accessibility', () => {
+  const announcer = () => screen.getByTestId('announcer');
+
+  it('has a link that skips to the board, and the board can take focus', () => {
+    render(<Board />);
+
+    expect(screen.getByRole('link', { name: 'Skip to the board' })).toHaveAttribute(
+      'href',
+      '#board',
+    );
+    expect(screen.getByRole('main', { name: 'Board' })).toHaveAttribute('id', 'board');
+  });
+
+  it('says out loud when a note is added or deleted', async () => {
+    const user = userEvent.setup();
+    render(<Board />);
+    receiveBoard();
+
+    await user.keyboard('n');
+    expect(announcer()).toHaveTextContent('Note added. 1 note.');
+
+    await user.keyboard('{Escape}{Delete}');
+    expect(announcer()).toHaveTextContent('Note deleted. 0 notes.');
+  });
+
+  it('says out loud when somebody joins or leaves', () => {
+    render(<Board />);
+    receiveBoard();
+    const ada = remotePerson(provider().awareness);
+
+    act(() => ada.show({ name: 'Ada', color: PRESENCE_COLORS[0], cursor: null }));
+    expect(announcer()).toHaveTextContent('Ada joined.');
+
+    act(() => ada.leave());
+    expect(announcer()).toHaveTextContent('Ada left.');
+  });
+
+  it('stays quiet while the board is still loading', () => {
+    render(<Board />);
+
+    act(() => {
+      addNoteToDoc(provider().doc, createNote(0, 'n1'));
+    });
+
+    expect(announcer()).toBeEmptyDOMElement();
+  });
+
+  it('does not read out the notes that were there when the board loaded', () => {
+    render(<Board />);
+    act(() => {
+      addNoteToDoc(provider().doc, createNote(0, 'n1'));
+      addNoteToDoc(provider().doc, createNote(1, 'n2'));
+    });
+
+    receiveBoard();
+
+    expect(announcer()).toBeEmptyDOMElement();
+  });
+});

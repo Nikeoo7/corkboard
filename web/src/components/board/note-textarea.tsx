@@ -1,12 +1,16 @@
 'use client';
 
 import { NOTE_MAX_LENGTH, diffText, transformIndex } from '@corkboard/shared';
-import { useLayoutEffect, useRef, type ChangeEvent, type SyntheticEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ChangeEvent, type SyntheticEvent } from 'react';
 
 interface NoteTextareaProps {
   value: string;
   onChange: (text: string) => void;
   readOnly?: boolean;
+  /** Put the cursor in the box when it appears (a note you just added). */
+  focusOnMount?: boolean;
+  /** Escape was pressed inside the box. */
+  onEscape?: () => void;
 }
 
 /**
@@ -16,11 +20,21 @@ interface NoteTextareaProps {
  * Here, when somebody else edits the note, we work out what they changed and move your cursor
  * by the same amount, so it stays on the same letter.
  */
-export function NoteTextarea({ value, onChange, readOnly = false }: NoteTextareaProps) {
+export function NoteTextarea({
+  value,
+  onChange,
+  readOnly = false,
+  focusOnMount = false,
+  onEscape,
+}: NoteTextareaProps) {
   const element = useRef<HTMLTextAreaElement>(null);
   const selection = useRef({ start: 0, end: 0 }); // where this person's cursor is
   const shown = useRef(value); // what the box showed last time
   const typed = useRef(value); // the last thing this person typed
+
+  useEffect(() => {
+    if (focusOnMount) element.current?.focus();
+  }, [focusOnMount]);
 
   useLayoutEffect(() => {
     const before = shown.current;
@@ -58,7 +72,10 @@ export function NoteTextarea({ value, onChange, readOnly = false }: NoteTextarea
       placeholder={readOnly ? '' : 'Write something...'}
       onChange={handleChange}
       onSelect={rememberSelection}
-      className="min-h-0 flex-1 resize-none bg-transparent p-2 text-base outline-none placeholder:text-zinc-500"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onEscape?.();
+      }}
+      className="min-h-0 flex-1 resize-none bg-transparent p-2 text-base outline-none placeholder:text-zinc-600"
     />
   );
 }

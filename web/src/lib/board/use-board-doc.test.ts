@@ -77,8 +77,12 @@ describe('useBoardDoc: changing the board', () => {
   it('adds, edits, moves, recolors, raises and removes notes', () => {
     const { result } = setup();
 
-    act(() => result.current.actions.add());
-    act(() => result.current.actions.add());
+    act(() => {
+      result.current.actions.add();
+    });
+    act(() => {
+      result.current.actions.add();
+    });
     expect(result.current.notes).toHaveLength(2);
     const [first, second] = result.current.notes;
 
@@ -117,7 +121,9 @@ describe('useBoardDoc: undo', () => {
     const { result } = setup();
     expect(result.current.canUndo).toBe(false);
 
-    act(() => result.current.actions.add());
+    act(() => {
+      result.current.actions.add();
+    });
     expect(result.current.canUndo).toBe(true);
 
     act(() => result.current.actions.undo());
@@ -143,7 +149,9 @@ describe('useBoardDoc: undo', () => {
 
   it('answers Ctrl+Z and Ctrl+Shift+Z', () => {
     const { result } = setup();
-    act(() => result.current.actions.add());
+    act(() => {
+      result.current.actions.add();
+    });
 
     act(() => {
       fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
@@ -153,6 +161,66 @@ describe('useBoardDoc: undo', () => {
     act(() => {
       fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
     });
+    expect(result.current.notes).toHaveLength(1);
+  });
+});
+
+describe('useBoardDoc: add returns the new note', () => {
+  it('returns the id of the note it added', () => {
+    const { result } = setup();
+    let id: string | null = null;
+
+    act(() => {
+      id = result.current.actions.add();
+    });
+
+    expect(id).not.toBeNull();
+    expect(result.current.notes.map((n) => n.id)).toEqual([id]);
+  });
+});
+
+describe('useBoardDoc: view-only', () => {
+  function viewer() {
+    const view = renderHook(() => useBoardDoc('demo', { readOnly: true }));
+    return { ...view, provider: lastProvider() };
+  }
+
+  it('changes nothing, and add says nothing was added', () => {
+    const { result } = viewer();
+    let id: string | null = 'unset';
+
+    act(() => {
+      id = result.current.actions.add();
+      result.current.actions.move('x', 1, 1);
+      result.current.actions.editText('x', 'hi');
+      result.current.actions.remove('x');
+    });
+
+    expect(id).toBeNull();
+    expect(result.current.notes).toEqual([]);
+  });
+
+  it('does not answer Ctrl+Z', () => {
+    const { result, provider } = viewer();
+    act(() => {
+      addNote(provider.doc, createNote(0, 'n1'));
+    });
+
+    act(() => {
+      fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    });
+
+    expect(result.current.notes).toHaveLength(1);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it('still shows what other people do', () => {
+    const { result, provider } = viewer();
+
+    act(() => {
+      addNote(provider.doc, createNote(0, 'n1'));
+    });
+
     expect(result.current.notes).toHaveLength(1);
   });
 });

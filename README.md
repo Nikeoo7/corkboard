@@ -13,6 +13,7 @@ A real-time collaborative sticky-note board. Share a link, add notes together, a
 - Simultaneous edits merge cleanly (CRDTs with Yjs), and a lost connection recovers on its own.
 - Live cursors and a "who's here" list show who is on the board.
 - Boards are saved in MongoDB, so they survive restarts.
+- Usable from the keyboard and with a screen reader, with light and dark themes, and export to Markdown or JSON.
 
 ## Architecture
 
@@ -71,6 +72,6 @@ Real secrets live only in git-ignored `.env` files. The `.env.example` files hol
 - [x] Conflict-free sync with Yjs, with per-person undo ([how](docs/crdt-sync.md))
 - [x] Presence: live cursors, names and a "who's here" list ([how](docs/presence.md))
 - [x] Saving boards in MongoDB, share links, view-only links ([how](docs/persistence-and-sharing.md))
-- [ ] Keyboard shortcuts, accessibility, export, dark mode
+- [x] Keyboard shortcuts, accessibility, export, dark mode ([how](docs/polish.md))
 - [ ] Convergence tests with simulated users
 - [ ] Live demo, architecture write-up and GIF
