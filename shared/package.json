@@ -17,7 +17,8 @@
     "dev": "tsc --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:convergence": "vitest run convergence"
   },
   "dependencies": {
     "yjs": "^13.6.33"

@@ -13,6 +13,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  shared:
+    name: Shared (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint -w shared
+      - run: npm run typecheck -w shared
+      - run: npm test -w shared
+      - run: npm run build -w shared
+
   server:
     name: Server (lint, typecheck, test, build)
     runs-on: ubuntu-latest
@@ -52,6 +68,28 @@ jobs:
       - run: npm run build -w web
       # Typecheck after build: the build generates next-env.d.ts, which tsc needs.
       - run: npm run typecheck -w web
+
+  convergence:
+    name: Convergence (many simulated people, many seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Pure board copies over a bad network (late, repeated, reordered messages): quick, so many seeds.
+      - name: Board copies, 300 seeds
+        run: npm run test:convergence -w shared
+        env:
+          CONVERGENCE_SEEDS: '300'
+      # Real server, real connections, offline people, restarts and viewers: slower, so fewer seeds.
+      - name: Real server, 40 seeds
+        run: npm run test:convergence -w server
+        env:
+          CONVERGENCE_SEEDS: '40'
 
   format:
     name: Formatting

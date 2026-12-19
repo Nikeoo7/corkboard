@@ -51,14 +51,15 @@ Without a database, boards are kept in the server's memory and disappear when it
 
 ## Scripts
 
-| Command             | What it does                                                                 |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `npm run dev`       | Starts web and server together                                               |
-| `npm test`          | Runs all tests (the first run downloads a small MongoDB for the store tests) |
-| `npm run lint`      | Lints both packages                                                          |
-| `npm run typecheck` | Type-checks both packages                                                    |
-| `npm run build`     | Builds both packages                                                         |
-| `npm run format`    | Formats the code with Prettier                                               |
+| Command                    | What it does                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `npm run dev`              | Starts web and server together                                               |
+| `npm test`                 | Runs all tests (the first run downloads a small MongoDB for the store tests) |
+| `npm run test:convergence` | Runs only the simulated-people tests                                         |
+| `npm run lint`             | Lints both packages                                                          |
+| `npm run typecheck`        | Type-checks both packages                                                    |
+| `npm run build`            | Builds both packages                                                         |
+| `npm run format`           | Formats the code with Prettier                                               |
 
 ## Security
 
@@ -73,5 +74,5 @@ Real secrets live only in git-ignored `.env` files. The `.env.example` files hol
 - [x] Presence: live cursors, names and a "who's here" list ([how](docs/presence.md))
 - [x] Saving boards in MongoDB, share links, view-only links ([how](docs/persistence-and-sharing.md))
 - [x] Keyboard shortcuts, accessibility, export, dark mode ([how](docs/polish.md))
-- [ ] Convergence tests with simulated users
+- [x] Convergence tests with simulated users, run in CI ([how](docs/testing.md))
 - [ ] Live demo, architecture write-up and GIF

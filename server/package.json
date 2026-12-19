@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:convergence": "vitest run convergence",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
