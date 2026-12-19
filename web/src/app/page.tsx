@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { CreateBoardButton } from '@/components/create-board-button';
 import { ServerStatus } from '@/components/server-status';
 
 export default function HomePage() {
@@ -9,12 +9,7 @@ export default function HomePage() {
         A real-time sticky-note board. Share a link, add notes together, and see each other&apos;s
         changes as they happen.
       </p>
-      <Link
-        href="/board"
-        className="rounded-md bg-zinc-900 px-5 py-2.5 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-      >
-        Open the board
-      </Link>
+      <CreateBoardButton />
       <ServerStatus />
     </main>
   );

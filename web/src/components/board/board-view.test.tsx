@@ -1,4 +1,4 @@
-import { PRESENCE_COLORS } from '@corkboard/shared';
+import { PRESENCE_COLORS, addNote as addNoteToDoc, createNote, readNotes } from '@corkboard/shared';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { act } from 'react';
@@ -8,11 +8,20 @@ import { useBoardDoc } from '@/lib/board/use-board-doc';
 import { usePresence } from '@/lib/board/use-presence';
 import { BoardView } from './board-view';
 
+const TEST_KEY = 'A'.repeat(22);
+
 /** The board with a real Yjs document and a pretend connection, so these tests need no server. */
 function Board() {
-  const { awareness, ...board } = useBoardDoc('test');
+  const { awareness, ...board } = useBoardDoc(TEST_KEY);
   const presence = usePresence(awareness);
   return <BoardView {...board} presence={presence} />;
+}
+
+/** A view-only visitor: the same board, opened with a view link. */
+function ViewerBoard() {
+  const { awareness, ...board } = useBoardDoc(TEST_KEY, { readOnly: true });
+  const presence = usePresence(awareness);
+  return <BoardView {...board} presence={presence} readOnly />;
 }
 
 beforeEach(() => {
@@ -240,5 +249,69 @@ describe('BoardView: who is here', () => {
     const layer = screen.getByTestId('remote-cursor').parentElement;
     expect(layer).toHaveClass('pointer-events-none');
     expect(layer).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('BoardView: view-only', () => {
+  /** Puts a note on the board the way another person's change would arrive. */
+  function remoteNote(text = 'hello') {
+    act(() => {
+      const doc = lastProvider().doc;
+      addNoteToDoc(doc, { ...createNote(0, 'n1'), text });
+    });
+  }
+
+  it('shows the notes but no editing tools', () => {
+    render(<ViewerBoard />);
+    receiveBoard();
+    remoteNote();
+
+    expect(screen.getByText('View only')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add note' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Note text' })).toHaveValue('hello');
+  });
+
+  it('does not let you type, recolor or delete', async () => {
+    const user = userEvent.setup();
+    render(<ViewerBoard />);
+    receiveBoard();
+    remoteNote();
+
+    await user.type(screen.getByRole('textbox', { name: 'Note text' }), 'more');
+
+    expect(screen.getByRole('textbox', { name: 'Note text' })).toHaveValue('hello');
+    expect(screen.getByRole('textbox', { name: 'Note text' })).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Delete note' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pink' })).toBeDisabled();
+  });
+
+  it('does not move a note when you drag it', () => {
+    render(<ViewerBoard />);
+    receiveBoard();
+    remoteNote();
+    const handle = screen.getByTestId('note-handle');
+    const { x, y } = readNotes(lastProvider().doc)[0];
+
+    fireEvent.pointerDown(handle, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(handle, { clientX: 200, clientY: 200 });
+
+    expect(readNotes(lastProvider().doc)[0]).toMatchObject({ x, y });
+  });
+
+  it('ignores Ctrl+Z', () => {
+    render(<ViewerBoard />);
+    receiveBoard();
+    remoteNote();
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+
+    expect(readNotes(lastProvider().doc)).toHaveLength(1);
+  });
+
+  it('still shows who is here', () => {
+    render(<ViewerBoard />);
+
+    expect(screen.getByRole('list', { name: 'People on this board' })).toBeInTheDocument();
   });
 });

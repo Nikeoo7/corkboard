@@ -7,6 +7,7 @@ import type { Presence } from '@/lib/board/use-presence';
 import { NoteCard } from './note-card';
 import { PresenceBar } from './presence-bar';
 import { RemoteCursors } from './remote-cursors';
+import { ShareMenu, type ShareKeys } from './share-menu';
 
 const STATUS: Record<SyncStatus, { label: string; dot: string }> = {
   connecting: { label: 'Connecting...', dot: 'bg-zinc-400' },
@@ -24,6 +25,10 @@ interface BoardViewProps {
   actions: BoardActions;
   /** Who else is on the board, and your own name and mouse. */
   presence: Presence;
+  /** True for a view-only link: the notes can be seen but not changed. */
+  readOnly?: boolean;
+  /** The keys to hand out. Only the edit link's holder has them, so viewers get no Share button. */
+  share?: ShareKeys;
 }
 
 const toolbarButton =
@@ -38,6 +43,8 @@ export function BoardView({
   canRedo,
   actions,
   presence,
+  readOnly = false,
+  share,
 }: BoardViewProps) {
   const count = notes.length;
 
@@ -63,32 +70,41 @@ export function BoardView({
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             {count} {count === 1 ? 'note' : 'notes'}
           </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={!canUndo}
-              onClick={actions.undo}
-              className={toolbarButton}
-            >
-              Undo
-            </button>
-            <button
-              type="button"
-              disabled={!canRedo}
-              onClick={actions.redo}
-              className={toolbarButton}
-            >
-              Redo
-            </button>
-          </div>
-          <button
-            type="button"
-            disabled={count >= MAX_NOTES}
-            onClick={actions.add}
-            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-          >
-            Add note
-          </button>
+          {readOnly ? (
+            <p className="rounded-md bg-zinc-200 px-3 py-1.5 text-sm font-medium dark:bg-zinc-800">
+              View only
+            </p>
+          ) : (
+            <>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={actions.undo}
+                  className={toolbarButton}
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  disabled={!canRedo}
+                  onClick={actions.redo}
+                  className={toolbarButton}
+                >
+                  Redo
+                </button>
+              </div>
+              <button
+                type="button"
+                disabled={count >= MAX_NOTES}
+                onClick={actions.add}
+                className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+              >
+                Add note
+              </button>
+            </>
+          )}
+          {share && <ShareMenu {...share} />}
         </div>
       </header>
 
@@ -103,14 +119,16 @@ export function BoardView({
           {count === 0 && (
             <p className="absolute left-8 top-8 text-zinc-500">
               {loaded
-                ? 'The board is empty. Press "Add note" to put up the first one.'
+                ? readOnly
+                  ? 'The board is empty.'
+                  : 'The board is empty. Press "Add note" to put up the first one.'
                 : 'Loading the board...'}
             </p>
           )}
           {/* "isolate" keeps the notes' own stacking order inside, so the pointers stay on top. */}
           <div className="isolate">
             {notes.map((note) => (
-              <NoteCard key={note.id} note={note} actions={actions} />
+              <NoteCard key={note.id} note={note} actions={actions} readOnly={readOnly} />
             ))}
           </div>
           <RemoteCursors peers={presence.peers} />

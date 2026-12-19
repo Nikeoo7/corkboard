@@ -19,25 +19,38 @@ import { createServer } from '../src/server';
 let running: ReturnType<typeof createServer>;
 let port: number;
 let providers: WebsocketProvider[] = [];
+const keys = new Map<string, { editKey: string; viewKey: string }>();
 
 beforeEach(async () => {
   running = createServer();
   await new Promise<void>((resolve) => running.server.listen(0, resolve));
   port = (running.server.address() as AddressInfo).port;
+  keys.clear();
 });
 
 afterEach(async () => {
   for (const provider of providers) provider.destroy();
   providers = [];
-  running.realtime.close();
+  await running.realtime.close();
   await new Promise<void>((resolve) => running.server.close(() => resolve()));
 });
 
-/** A pretend browser: its own document, connected to a board. */
-function person(board: string) {
+/** The keys of a board, made the first time a test mentions its label. */
+async function board(label: string) {
+  let found = keys.get(label);
+  if (!found) {
+    found = await running.store.create();
+    keys.set(label, found);
+  }
+  return found;
+}
+
+/** A pretend browser: its own document, connected to a board (by label), by edit link or view link. */
+async function person(label: string, link: 'editKey' | 'viewKey' = 'editKey') {
+  const key = (await board(label))[link];
   const doc = new Y.Doc();
   // disableBc: in a browser, tabs also share changes directly; here everything must go through the server.
-  const provider = new WebsocketProvider(`ws://localhost:${port}/ws`, board, doc, {
+  const provider = new WebsocketProvider(`ws://localhost:${port}/ws`, key, doc, {
     disableBc: true,
   });
   providers.push(provider);
@@ -52,15 +65,15 @@ async function until(condition: () => boolean, what: string, timeoutMs = 3000) {
   }
 }
 
-const synced = (...people: Array<ReturnType<typeof person>>) =>
+const synced = (...people: Array<Awaited<ReturnType<typeof person>>>) =>
   until(() => people.every((p) => p.provider.synced), 'everyone to connect and sync');
 
 const same = (a: Y.Doc, b: Y.Doc) => JSON.stringify(readNotes(a)) === JSON.stringify(readNotes(b));
 
 describe('two people on one board', () => {
   it("see each other's changes, and a latecomer gets the whole board", async () => {
-    const alice = person('t1');
-    const bob = person('t1');
+    const alice = await person('t1');
+    const bob = await person('t1');
     await synced(alice, bob);
 
     addNote(alice.doc, { ...createNote(0, 'n1'), text: 'hello' });
@@ -68,15 +81,15 @@ describe('two people on one board', () => {
     moveNote(bob.doc, 'n1', 400, 300);
     await until(() => readNotes(alice.doc)[0]?.x === 400, 'Alice to see it move');
 
-    const carol = person('t1');
+    const carol = await person('t1');
     await synced(carol);
     await until(() => same(carol.doc, alice.doc), 'Carol to catch up');
     expect(readNotes(carol.doc)[0]).toMatchObject({ id: 'n1', text: 'hello', x: 400, y: 300 });
   });
 
   it("keep both people's words when they type in the same note at the same time", async () => {
-    const alice = person('t2');
-    const bob = person('t2');
+    const alice = await person('t2');
+    const bob = await person('t2');
     await synced(alice, bob);
     addNote(alice.doc, createNote(0, 'n1'));
     await until(() => readNotes(bob.doc).length === 1, 'Bob to see the note');
@@ -95,8 +108,8 @@ describe('two people on one board', () => {
   });
 
   it('keep everything done while one of them was offline', async () => {
-    const alice = person('t3');
-    const bob = person('t3');
+    const alice = await person('t3');
+    const bob = await person('t3');
     await synced(alice, bob);
     addNote(alice.doc, createNote(0, 'shared'));
     await until(() => readNotes(bob.doc).length === 1, 'Bob to see the note');
@@ -120,29 +133,45 @@ describe('two people on one board', () => {
     expect(readNotes(alice.doc).find((n) => n.id === 'shared')?.text).toBe('Bob, offline');
   });
 
-  it('bring the board back after the server forgot it', async () => {
-    const alice = person('t4');
+  it('bring the board back after the server restarts, because boards are saved', async () => {
+    const alice = await person('t4');
     await synced(alice);
     addNote(alice.doc, { ...createNote(0, 'n1'), text: 'still here' });
+    await until(() => readNotes(alice.doc).length === 1, 'the note to exist');
 
-    // The server loses everything: the same thing as a restart before boards are saved (Step 6).
+    // A restart: the old server saves everything and stops; a new one starts with the same database.
     const old = running;
-    old.realtime.close();
+    await old.realtime.close();
     await new Promise<void>((resolve) => old.server.close(() => resolve()));
     await until(() => !alice.provider.wsconnected, 'Alice to notice');
-    running = createServer();
+    running = createServer({ store: old.store });
     await new Promise<void>((resolve) => running.server.listen(port, resolve));
 
     await until(() => alice.provider.synced, 'Alice to reconnect', 8000);
-    const bob = person('t4');
+    const bob = await person('t4');
     await synced(bob);
     await until(() => readNotes(bob.doc).length === 1, 'Bob to see the restored board');
     expect(readNotes(bob.doc)[0]).toMatchObject({ id: 'n1', text: 'still here' });
   }, 15000);
 
+  it('still has the board after everyone left and came back later', async () => {
+    const alice = await person('t6');
+    await synced(alice);
+    addNote(alice.doc, { ...createNote(0, 'n1'), text: 'kept' });
+    await until(() => readNotes(alice.doc).length === 1, 'the note to exist');
+    alice.provider.destroy();
+    await until(() => running.realtime.rooms.roomCount === 0, 'the board to be saved and freed');
+
+    const bob = await person('t6');
+    await synced(bob);
+
+    await until(() => readNotes(bob.doc).length === 1, 'Bob to see the saved board');
+    expect(readNotes(bob.doc)[0].text).toBe('kept');
+  });
+
   it('agree that a deleted note is gone, even if someone edited it at the same moment', async () => {
-    const alice = person('t5');
-    const bob = person('t5');
+    const alice = await person('t5');
+    const bob = await person('t5');
     await synced(alice, bob);
     addNote(alice.doc, createNote(0, 'n1'));
     await until(() => readNotes(bob.doc).length === 1, 'Bob to see the note');
@@ -159,8 +188,8 @@ describe('two people on one board', () => {
 
 describe('who is here', () => {
   it('shows each person to the others, follows changes, and forgets people who leave', async () => {
-    const alice = person('p1');
-    const bob = person('p1');
+    const alice = await person('p1');
+    const bob = await person('p1');
     await synced(alice, bob);
 
     alice.provider.awareness.setLocalState({ name: 'Ada', color: '#2563eb', cursor: null });
@@ -181,11 +210,11 @@ describe('who is here', () => {
   });
 
   it('shows a latecomer who is already on the board', async () => {
-    const alice = person('p2');
+    const alice = await person('p2');
     await synced(alice);
     alice.provider.awareness.setLocalState({ name: 'Ada', color: '#2563eb', cursor: null });
 
-    const carol = person('p2');
+    const carol = await person('p2');
     await synced(carol);
 
     await until(
@@ -195,13 +224,58 @@ describe('who is here', () => {
   });
 
   it('keeps boards separate', async () => {
-    const alice = person('p3');
-    const bob = person('p4');
+    const alice = await person('p3');
+    const bob = await person('p4');
     await synced(alice, bob);
     alice.provider.awareness.setLocalState({ name: 'Ada', color: '#2563eb', cursor: null });
 
     // Give a wrongly-delivered message time to arrive, then check that nothing did.
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(bob.provider.awareness.getStates().has(alice.doc.clientID)).toBe(false);
+  });
+});
+
+describe('view-only links', () => {
+  it('show the board live, but ignore anything a viewer tries to change', async () => {
+    const editor = await person('v1');
+    const viewer = await person('v1', 'viewKey');
+    await synced(editor, viewer);
+    addNote(editor.doc, { ...createNote(0, 'n1'), text: 'look' });
+    await until(() => readNotes(viewer.doc).length === 1, 'the viewer to see the note');
+
+    // A hacked browser that edits its own copy and sends it anyway.
+    addNote(viewer.doc, createNote(1, 'sneaky'));
+    editNoteText(viewer.doc, 'n1', 'defaced');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(readNotes(editor.doc).map((n) => [n.id, n.text])).toEqual([['n1', 'look']]);
+  });
+
+  it('do not let a viewer push changes in when they reconnect either', async () => {
+    const editor = await person('v2');
+    const viewer = await person('v2', 'viewKey');
+    await synced(editor, viewer);
+    viewer.provider.disconnect();
+    await until(() => !viewer.provider.wsconnected, 'the viewer to go offline');
+    addNote(viewer.doc, createNote(0, 'sneaky'));
+
+    viewer.provider.connect();
+    await until(() => viewer.provider.synced, 'the viewer to reconnect');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(readNotes(editor.doc)).toEqual([]);
+  });
+
+  it('still show viewers on the board', async () => {
+    const editor = await person('v3');
+    const viewer = await person('v3', 'viewKey');
+    await synced(editor, viewer);
+
+    viewer.provider.awareness.setLocalState({ name: 'Visitor', color: '#2563eb', cursor: null });
+
+    await until(
+      () => editor.provider.awareness.getStates().get(viewer.doc.clientID)?.name === 'Visitor',
+      'the editor to see the visitor',
+    );
   });
 });

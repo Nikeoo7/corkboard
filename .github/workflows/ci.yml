@@ -16,6 +16,10 @@ jobs:
   server:
     name: Server (lint, typecheck, test, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The store tests start a throwaway MongoDB. This is where its binary is kept, so we can cache it.
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/mongodb-binaries
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +27,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Cache the MongoDB binary used by the tests
+        uses: actions/cache@v4
+        with:
+          path: .cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-v1
       - run: npm run lint -w server
       - run: npm run typecheck -w server
       - run: npm test -w server

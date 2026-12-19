@@ -74,7 +74,7 @@ function createSession() {
  * way and are merged in, in whatever order they come. If the connection drops, you keep working,
  * and everything is merged when it comes back.
  */
-export function useBoardDoc(boardId: string) {
+export function useBoardDoc(boardKey: string, { readOnly = false }: { readOnly?: boolean } = {}) {
   const [session] = useState(createSession);
   const notes = useSyncExternalStore(session.subscribe, session.getNotes, session.getNotes);
   const [status, setStatus] = useState<SyncStatus>('connecting');
@@ -92,7 +92,7 @@ export function useBoardDoc(boardId: string) {
     // The awareness is made here, next to the connection, because it runs a timer that must be
     // stopped when the connection is closed.
     const presence = new Awareness(session.doc);
-    const provider = new WebsocketProvider(toWebSocketUrl(SERVER_URL), boardId, session.doc, {
+    const provider = new WebsocketProvider(toWebSocketUrl(SERVER_URL), boardKey, session.doc, {
       awareness: presence,
     });
     session.setAwareness(presence);
@@ -117,10 +117,11 @@ export function useBoardDoc(boardId: string) {
       presence.destroy();
       session.setAwareness(null);
     };
-  }, [session, boardId]);
+  }, [session, boardKey]);
 
   // Undo and redo: the buttons, and Ctrl/Cmd + Z, Shift + Z or Y.
   useEffect(() => {
+    if (readOnly) return; // a view-only visitor changes nothing, so there is nothing to undo
     const { undo } = session;
     const refresh = () => {
       setCanUndo(undo.canUndo());
@@ -150,10 +151,25 @@ export function useBoardDoc(boardId: string) {
       undo.off('stack-cleared', refresh);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [session]);
+  }, [session, readOnly]);
 
   const actions = useMemo<BoardActions>(() => {
     const { doc, undo } = session;
+    // A view-only link does nothing here, and the server ignores edits from it as well. Doing
+    // nothing in the browser too keeps a viewer's screen from drifting away from the real board.
+    if (readOnly) {
+      const nothing = () => undefined;
+      return {
+        add: nothing,
+        move: nothing,
+        editText: nothing,
+        recolor: nothing,
+        raise: nothing,
+        remove: nothing,
+        undo: nothing,
+        redo: nothing,
+      };
+    }
     return {
       add: () => {
         addNote(doc, createNote(session.getNotes().length));
@@ -170,7 +186,7 @@ export function useBoardDoc(boardId: string) {
         undo.redo();
       },
     };
-  }, [session]);
+  }, [session, readOnly]);
 
   return { notes, status, loaded, canUndo, canRedo, actions, awareness };
 }

@@ -61,7 +61,7 @@ When another person edits the note you are typing in, the browser normally throw
 
 Be clear about the trust model: the server merges whatever a connected browser sends. It cannot reject a bad change after the fact, because that is how CRDTs work. What it does today:
 
-- refuses connections from other websites (origin check) and bad board ids
+- refuses connections from other websites (origin check) and bad board keys
 - limits one message to 1 MB and closes connections that send broken messages
 - never trusts what it reads: the web app replaces missing or wrong values with safe ones (`readNotes`, and `sanitizePresence` for names, colors and pointers)
 

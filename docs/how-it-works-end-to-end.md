@@ -62,7 +62,7 @@ You only need these eight ideas. Everything else in the project is built from th
 const doc = new Y.Doc();
 ```
 
-A `Y.Doc` is a container for shared data. Each copy of it, in a browser or on the server, is called a **replica**. Every `Y.Doc` gets a random number, its `clientID`, when it is created. (That random number is why the Next.js build once complained about `crypto.getRandomValues()`: creating a `Y.Doc` during prerendering would freeze one random id for all visitors. See `web/src/app/board/page.tsx`.)
+A `Y.Doc` is a container for shared data. Each copy of it, in a browser or on the server, is called a **replica**. Every `Y.Doc` gets a random number, its `clientID`, when it is created. (That random number is why the Next.js build once complained about `crypto.getRandomValues()`: creating a `Y.Doc` during prerendering would freeze one random id for all visitors. See `web/src/app/b/[key]/page.tsx`.)
 
 ### 2.2 Shared types: `Y.Map` and `Y.Text`
 
@@ -390,7 +390,7 @@ Your screen never waits for the server. That is "local-first".
 
 ### 6.1 The URL
 
-`toWebSocketUrl('http://localhost:4100')` gives `ws://localhost:4100/ws`. The `y-websocket` client appends the board id, so it connects to `ws://localhost:4100/ws/demo`. The server reads the board id from the end of the path.
+`toWebSocketUrl('http://localhost:4100')` gives `ws://localhost:4100/ws`. The `y-websocket` client appends the board id, so it connects to `ws://localhost:4100/ws/<key>`. The server reads the board id from the end of the path.
 
 ### 6.2 Messages
 
@@ -403,7 +403,7 @@ Every message is binary, and starts with two numbers:
 [ 1, ...    ]   awareness    live cursors and names (Step 5, see docs/presence.md)
 ```
 
-You can see them: open DevTools → Network → the `demo` WebSocket → Messages.
+You can see them: open DevTools → Network → the board's WebSocket → Messages.
 
 ### 6.3 The handshake
 
@@ -411,7 +411,7 @@ You can see them: open DevTools → Network → the `demo` WebSocket → Message
 sequenceDiagram
   participant B as Browser (Y.Doc)
   participant S as Server (Y.Doc for this board)
-  B->>S: open WebSocket /ws/demo
+  B->>S: open WebSocket /ws/<key>
   S->>B: [0,0] step 1: "this is what I have"
   B->>S: [0,0] step 1: "this is what I have"
   S->>B: [0,1] step 2: everything the browser is missing
@@ -494,17 +494,17 @@ It never reads notes, text or colors. It applies bytes to a `Y.Doc` and forwards
 
 ## 8. Five journeys, step by step
 
-### 8a. Alice opens `/board`
+### 8a. Alice opens her board link (`/b/<key>`)
 
-| #   | Where   | What happens                                                                                                                                                          |
-| --- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Browser | `LiveBoard` mounts. `useBoardDoc` runs `createSession`: a new `Y.Doc` (random id), an `UndoManager`, the observer. The screen shows "Loading the board...".           |
-| 2   | Browser | The effect creates `WebsocketProvider`, which opens `ws://localhost:4100/ws/demo`. Status: connecting.                                                                |
-| 3   | Server  | `upgrade` handler checks path, origin, board id. `connect()` → `rooms.join('demo', ws)` → creates the `Room` if she is first → `Room.join` sends **step 1** to Alice. |
-| 4   | Browser | The socket opens: status → live (green dot). It sends its own **step 1**.                                                                                             |
-| 5   | Server  | `receive` gets step 1 → writes **step 2** (the board) → sends it to Alice only.                                                                                       |
-| 6   | Browser | Receives the server's step 1 and answers with **step 2**: whatever the server is missing (nothing, if she is new).                                                    |
-| 7   | Browser | Receives step 2 and applies it to her `Y.Doc` → `observeDeep` → `readNotes` → React draws the notes. The provider fires `sync` → `loaded = true`.                     |
+| #   | Where   | What happens                                                                                                                                                                 |
+| --- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Browser | `LiveBoard` mounts. `useBoardDoc` runs `createSession`: a new `Y.Doc` (random id), an `UndoManager`, the observer. The screen shows "Loading the board...".                  |
+| 2   | Browser | The effect creates `WebsocketProvider`, which opens `ws://localhost:4100/ws/<key>`. Status: connecting.                                                                      |
+| 3   | Server  | `upgrade` handler checks path, origin, board id. `connect()` → `rooms.join(boardId, ws, mode)` → creates the `Room` if she is first → `Room.join` sends **step 1** to Alice. |
+| 4   | Browser | The socket opens: status → live (green dot). It sends its own **step 1**.                                                                                                    |
+| 5   | Server  | `receive` gets step 1 → writes **step 2** (the board) → sends it to Alice only.                                                                                              |
+| 6   | Browser | Receives the server's step 1 and answers with **step 2**: whatever the server is missing (nothing, if she is new).                                                           |
+| 7   | Browser | Receives step 2 and applies it to her `Y.Doc` → `observeDeep` → `readNotes` → React draws the notes. The provider fires `sync` → `loaded = true`.                            |
 
 ### 8b. Alice types `h`
 
@@ -573,7 +573,7 @@ What is **not** guaranteed yet:
 
 ## 10. Watch it happen yourself
 
-**1. See the messages.** Open `/board`, then DevTools → Network → filter "WS" → click the connection → Messages. Add a note. You will see small binary frames. The first bytes tell you the type (`0` then `0`, `1` or `2`).
+**1. See the messages.** Open a board link, then DevTools → Network → filter "WS" → click the connection → Messages. Add a note. You will see small binary frames. The first bytes tell you the type (`0` then `0`, `1` or `2`).
 
 **2. Test through the server, not the browser.** `y-websocket` also syncs between tabs of the **same browser** directly (a BroadcastChannel), without the server. If you open two tabs in one browser, they stay in sync even if the server is down. To see the server do the work, use two **different** browsers (or a normal window and a private window).
 
@@ -616,3 +616,5 @@ Type in a note and watch the terminal. Remove it afterwards.
 3. `server/tests/rooms.test.ts`: the server's `Room` with pretend connections: handshake, forwarding, cleanup.
 4. `server/tests/sync.test.ts`: real clients and the real server: the same scenarios end to end.
 5. `web/src/lib/board/use-board-doc.test.ts`: the hook with a pretend provider.
+
+> **Added in Step 6:** boards now have secret keys instead of the fixed `demo` id, and the server loads and saves each board. The flow above still holds; see [persistence-and-sharing.md](persistence-and-sharing.md) for what changed around it.

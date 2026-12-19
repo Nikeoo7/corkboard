@@ -21,5 +21,24 @@ export const NOTE_MAX_LENGTH = 500;
 /** Most notes one board can hold. Keeps a single board (and its messages) a sensible size. */
 export const MAX_NOTES = 200;
 
-/** Board ids appear in URLs, so only plain characters are allowed. */
-export const BOARD_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * A board is opened with a "key" that appears in the link. Keys are 16 random bytes written in
+ * URL-safe characters (22 of them), so they cannot be guessed. Whoever has the key has the access.
+ */
+export const BOARD_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+
+/** What a link allows: "edit" can change the board, "view" can only look. */
+export type BoardMode = 'edit' | 'view';
+
+/** The server's answer to "what does this link allow?". */
+export interface BoardAccessInfo {
+  mode: BoardMode;
+  /** The key of the matching view-only link. Only sent to people who hold the edit link. */
+  viewKey?: string;
+}
+
+/** The server's answer to "create a board": the two links' keys. */
+export interface CreatedBoard {
+  editKey: string;
+  viewKey: string;
+}

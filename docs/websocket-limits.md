@@ -44,7 +44,7 @@ Fine for a demo, wasteful with many people. A sync library sends small deltas in
 
 ## Try it yourself
 
-1. `npm run dev`, then open http://localhost:3100/board in two windows side by side. Add, drag, edit and recolor in one and watch the other. This is the part that works.
+1. `npm run dev`, then open a board link (create one on http://localhost:3100) in two windows side by side. Add, drag, edit and recolor in one and watch the other. This is the part that works.
 2. Open a third window after adding a few notes. It shows the same board straight away.
 3. Stop the server (Ctrl+C) and type in a note. The status turns red and says "Offline". Start the server again with `npm run dev -w server`. The board comes back **empty**: limit 3 (the server forgot the board) and limit 2 (your offline typing was thrown away).
 

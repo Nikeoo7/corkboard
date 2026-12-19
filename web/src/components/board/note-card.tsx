@@ -35,15 +35,17 @@ type DragStart = { pointerX: number; pointerY: number; noteX: number; noteY: num
 export const NoteCard = memo(function NoteCard({
   note,
   actions,
+  readOnly = false,
 }: {
   note: Note;
   actions: BoardActions;
+  readOnly?: boolean;
 }) {
   const drag = useRef<DragStart | null>(null);
 
   // Dragging works from the top bar only, so clicking in the text never moves the note.
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return;
+    if (readOnly || e.button !== 0) return;
     e.currentTarget.setPointerCapture?.(e.pointerId); // keep receiving moves outside the bar
     drag.current = { pointerX: e.clientX, pointerY: e.clientY, noteX: note.x, noteY: note.y };
     actions.raise(note.id);
@@ -76,7 +78,9 @@ export const NoteCard = memo(function NoteCard({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className="flex cursor-grab touch-none items-center justify-between gap-2 bg-black/10 px-2 py-1 active:cursor-grabbing"
+        className={`flex touch-none items-center justify-between gap-2 bg-black/10 px-2 py-1 ${
+          readOnly ? '' : 'cursor-grab active:cursor-grabbing'
+        }`}
       >
         <div role="group" aria-label="Note color" className="flex gap-1">
           {NOTE_COLORS.map((color) => (
@@ -85,6 +89,7 @@ export const NoteCard = memo(function NoteCard({
               type="button"
               aria-label={LABEL[color]}
               aria-pressed={note.color === color}
+              disabled={readOnly}
               // Pressing a swatch must not start a drag.
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => actions.recolor(note.id, color)}
@@ -99,6 +104,7 @@ export const NoteCard = memo(function NoteCard({
         <button
           type="button"
           aria-label="Delete note"
+          disabled={readOnly}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => actions.remove(note.id)}
           className="rounded px-1.5 text-lg leading-none text-zinc-700 hover:bg-black/10 hover:text-zinc-900"
@@ -106,7 +112,11 @@ export const NoteCard = memo(function NoteCard({
           ×
         </button>
       </div>
-      <NoteTextarea value={note.text} onChange={(text) => actions.editText(note.id, text)} />
+      <NoteTextarea
+        value={note.text}
+        readOnly={readOnly}
+        onChange={(text) => actions.editText(note.id, text)}
+      />
     </article>
   );
 });

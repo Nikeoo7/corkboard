@@ -73,7 +73,7 @@ Names are drawn as plain text, never as HTML.
 
 Use two different browsers, or one normal and one private window (same-browser tabs also share presence directly, without the server).
 
-1. Open `/board` in both. Each shows two circles, and moving the mouse in one moves a named pointer in the other.
+1. Open the same board link in both. Each shows two circles, and moving the mouse in one moves a named pointer in the other.
 2. Change your name in one. The other updates within a moment.
 3. Close one window. Its circle and pointer disappear from the other.
 4. Stop the server. The status shows _Offline_; start it again and the circles come back.

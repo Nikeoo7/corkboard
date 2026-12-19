@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { createServer } from '../src/server';
 
@@ -8,17 +8,20 @@ const ORIGIN = 'http://localhost:3100';
 let running: ReturnType<typeof createServer>;
 let port: number;
 let open: WebSocket[] = [];
+let editKey: string;
+let viewKey: string;
 
 beforeEach(async () => {
   running = createServer();
   await new Promise<void>((resolve) => running.server.listen(0, resolve));
   port = (running.server.address() as AddressInfo).port;
+  ({ editKey, viewKey } = await running.store.create());
 });
 
 afterEach(async () => {
   for (const ws of open) ws.terminate();
   open = [];
-  running.realtime.close();
+  await running.realtime.close();
   await new Promise<void>((resolve) => running.server.close(() => resolve()));
 });
 
@@ -55,28 +58,39 @@ const closeCode = (ws: WebSocket) =>
 
 describe('WebSocket endpoint', () => {
   it('accepts a connection to a board and starts the handshake', async () => {
-    const { firstMessage } = await connect('/ws/board-1');
+    const { firstMessage } = await connect(`/ws/${editKey}`);
 
     expect([...(await firstMessage).subarray(0, 2)]).toEqual([0, 0]); // sync step 1
   });
 
-  it('refuses a missing or invalid board id', async () => {
+  it('accepts a view link too', async () => {
+    const { firstMessage } = await connect(`/ws/${viewKey}`);
+
+    expect([...(await firstMessage).subarray(0, 2)]).toEqual([0, 0]);
+  });
+
+  it('refuses a missing or badly shaped key', async () => {
     expect(await connectRefused('/ws', ORIGIN)).toBe(404);
     expect(await connectRefused('/ws/', ORIGIN)).toBe(404);
+    expect(await connectRefused('/ws/board-1', ORIGIN)).toBe(400);
     expect(await connectRefused('/ws/bad%20id', ORIGIN)).toBe(400);
     expect(await connectRefused('/ws/%E0%A4%A', ORIGIN)).toBe(400);
   });
 
+  it('refuses a well-formed key that belongs to no board', async () => {
+    expect(await connectRefused(`/ws/${'A'.repeat(22)}`, ORIGIN)).toBe(404);
+  });
+
   it('refuses pages from another website', async () => {
-    expect(await connectRefused('/ws/board-1', 'https://evil.example')).toBe(403);
+    expect(await connectRefused(`/ws/${editKey}`, 'https://evil.example')).toBe(403);
   });
 
   it('refuses other paths', async () => {
-    expect(await connectRefused('/elsewhere/board-1', ORIGIN)).toBe(404);
+    expect(await connectRefused(`/elsewhere/${editKey}`, ORIGIN)).toBe(404);
   });
 
   it('closes a connection that sends text instead of binary', async () => {
-    const { ws } = await connect('/ws/board-1');
+    const { ws } = await connect(`/ws/${editKey}`);
     const closed = closeCode(ws);
 
     ws.send('hello');
@@ -85,7 +99,7 @@ describe('WebSocket endpoint', () => {
   });
 
   it('closes a connection that sends a broken message', async () => {
-    const { ws } = await connect('/ws/board-1');
+    const { ws } = await connect(`/ws/${editKey}`);
     const closed = closeCode(ws);
 
     ws.send(new Uint8Array([0, 9]), { binary: true }); // sync message of a kind that does not exist
@@ -99,14 +113,23 @@ describe('WebSocket endpoint', () => {
   });
 
   it('frees a board once everyone has left', async () => {
-    const { ws } = await connect('/ws/board-1');
+    const { ws } = await connect(`/ws/${editKey}`);
     expect(running.realtime.rooms.roomCount).toBe(1);
 
     const closed = closeCode(ws);
     ws.close();
     await closed;
-    await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(running.realtime.rooms.roomCount).toBe(0);
+    // The board is saved first, so it is freed a moment later.
+    await vi.waitFor(() => expect(running.realtime.rooms.roomCount).toBe(0));
+  });
+
+  it('closes a connection that sends far too many messages', async () => {
+    const { ws } = await connect(`/ws/${editKey}`);
+    const closed = closeCode(ws);
+
+    for (let i = 0; i < 600; i++) ws.send(new Uint8Array([3]), { binary: true });
+
+    expect(await closed).toBe(1008);
   });
 });

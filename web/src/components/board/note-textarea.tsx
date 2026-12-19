@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, type ChangeEvent, type SyntheticEvent } from '
 interface NoteTextareaProps {
   value: string;
   onChange: (text: string) => void;
+  readOnly?: boolean;
 }
 
 /**
@@ -15,7 +16,7 @@ interface NoteTextareaProps {
  * Here, when somebody else edits the note, we work out what they changed and move your cursor
  * by the same amount, so it stays on the same letter.
  */
-export function NoteTextarea({ value, onChange }: NoteTextareaProps) {
+export function NoteTextarea({ value, onChange, readOnly = false }: NoteTextareaProps) {
   const element = useRef<HTMLTextAreaElement>(null);
   const selection = useRef({ start: 0, end: 0 }); // where this person's cursor is
   const shown = useRef(value); // what the box showed last time
@@ -53,7 +54,8 @@ export function NoteTextarea({ value, onChange }: NoteTextareaProps) {
       aria-label="Note text"
       value={value}
       maxLength={NOTE_MAX_LENGTH}
-      placeholder="Write something..."
+      readOnly={readOnly}
+      placeholder={readOnly ? '' : 'Write something...'}
       onChange={handleChange}
       onSelect={rememberSelection}
       className="min-h-0 flex-1 resize-none bg-transparent p-2 text-base outline-none placeholder:text-zinc-500"
