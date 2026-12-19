@@ -23,7 +23,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
     "eslint": "^9.0.0",
     "typescript": "^5.0.0",
